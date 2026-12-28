@@ -729,12 +729,16 @@ const DIFFS = [
 const diffById = id => DIFFS.find(d => d.id === id) || DIFFS[1];
 // VERSION: steht im Titelbild, damit Tester sagen können, welche Version sie haben.
 // Vor jedem Hochladen der Testversion erhöhen!
-const VERSION = '0.1';
+const VERSION = '0.2';
 // TESTVERSION (tools/tester-build.ps1 baut sie in den Ordner Tester-Version; zum Ausprobieren
 // auch index.html?tester): diese Einstellungen sind fest, vor dem Start wählt man nur das Biom,
 // Godmode gibt es nicht. Eigener Speicherstand (TESTER_SAVE_KEY)
 const TESTER_SETTINGS = { diff: 'steigend', level: 'ebenen', jumpMode: 'triple', god: false, noPits: false, noGround: false };
 const TESTER_SAVE_KEY = 'jump-rainbow-kitten-tester-v1';
+// FEEDBACK-Fragebogen (Google Forms) der Testversion: Knopf im Titelbild und vor dem Start.
+// prefill = Felder, die das Spiel selbst ausfüllt ('entry.123': 'version' oder 'device');
+// noch keine, weil der Fragebogen nicht nach Version und Gerät fragt
+const FEEDBACK = { url: 'https://docs.google.com/forms/d/e/1FAIpQLSdt9yFCsyFa_ZjRcG5JfWBCnCoIe7et-7huWWgPDyhzk4wPZw/viewform', prefill: {} };
 // Bei "Steigend": Werte zwischen Easy und Hardcore je nach Strecke mischen
 function diffParams(d, x) {
   if (!d.ramp) return d;
@@ -4610,6 +4614,7 @@ const Title = {
       save.sound = !save.sound; Sound.setOn(save.sound); persist();
     }, { color: 'blue', sc: 1 });
     text((TESTER ? 'Testversion ' : 'Version ') + VERSION, W - 5, 24, TESTER ? '#ffe23d' : '#f2d9b0', 1, 'right', '#1a0f2e');
+    if (TESTER) button(W - 74, 167, 68, 16, 'Feedback', openFeedback, { color: 'yellow', sc: 1 });
 
     text('Leertaste: springen (in der Luft nochmal = Doppelsprung)   Pfeil runter: sliden   P: Pause',
       W / 2, 226, '#f2d9b0', 1, 'center');
@@ -4801,9 +4806,9 @@ const Diff = {
 
     // Hinweis für die Tester
     panel(6, 141, 276, 42, '#fff6e0', '#1a0f2e');
-    text('Testversion ' + VERSION + ' - danke fuers Testen!', 144, 148, '#ff4fa3', 1, 'center');
-    text('Fehler gefunden? Zu schwer oder zu leicht? Ideen?', 144, 160, '#1a0f2e', 1, 'center');
-    text('Einfach Bescheid sagen (gern mit Screenshot)', 144, 170, '#5a4a7a', 1, 'center');
+    text('Testversion ' + VERSION + ' - danke fuers Testen!', 144, 146, '#ff4fa3', 1, 'center');
+    text('Fehler gefunden? Zu schwer oder zu leicht? Ideen?', 144, 155, '#1a0f2e', 1, 'center');
+    button(84, 164, 120, 16, 'Feedback geben', openFeedback, { color: 'yellow', sc: 1 });
 
     button(8, 210, 80, 24, 'Zurueck', () => go('cats'), { color: 'blue' });
     button(288, 141, 90, 42, 'Los!', () => { Play.enter(); scene = Play; }, { color: 'green' });
@@ -5294,6 +5299,26 @@ const SCENES = { title: Title, cats: Cats, diff: Diff, store: Store, play: Play,
 let scene = Title;
 function go(name, arg) { const from = scene; scene = SCENES[name]; inp.held = {}; if (scene.enter) scene.enter(arg, from); }
 
+// Feedback-Fragebogen öffnen: erst beim Loslassen (pointerup) - Handys erlauben ein neues Fenster
+// nur direkt nach dem Tippen. Ist es trotzdem blockiert, öffnet sich der Fragebogen hier
+let pendingLink = null;
+function feedbackUrl() {
+  const ua = navigator.userAgent, iPad = /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const info = {
+    version: (TESTER ? 'Testversion ' : 'Version ') + VERSION,
+    device: /iPhone|iPod/.test(ua) ? 'iPhone' : iPad ? 'Tablet' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android-Handy' : 'Tablet') : 'Computer',
+  };
+  const q = Object.entries(FEEDBACK.prefill).map(([k, v]) => k + '=' + encodeURIComponent(info[v] || v));
+  return FEEDBACK.url + (q.length ? '?usp=pp_url&' + q.join('&') : '');
+}
+function openFeedback() { pendingLink = feedbackUrl(); }
+function openPendingLink() {
+  if (!pendingLink) return;
+  const u = pendingLink; pendingLink = null;
+  const win = window.open(u, '_blank');
+  if (win) win.opener = null; else location.href = u;
+}
+
 function tryFullscreen() {
   if (!matchMedia('(pointer: coarse)').matches) return;
   try {
@@ -5346,7 +5371,7 @@ function endPtr(e) {
   if (id) { release(id); ptrs.delete(e.pointerId); }
   if (scene.pointer) scene.pointer('up');
 }
-cvs.addEventListener('pointerup', endPtr);
+cvs.addEventListener('pointerup', e => { openPendingLink(); endPtr(e); }); // (Feedback-Knopf: erst beim Loslassen)
 cvs.addEventListener('pointercancel', endPtr);
 cvs.addEventListener('pointermove', e => {
   const l = toLocal(e); mouse.x = l.x; mouse.y = l.y;
