@@ -41,7 +41,10 @@ if ('serviceWorker' in navigator && location.protocol === 'https:')
 // =====================================================================
 
 // Interne Auflösung (wird pixelig hochskaliert -> 90er Look)
-const W = 384, H = 240, PLAY_H = 208, GROUND = 188;
+// W = sichtbare Breite (game.js passt sie an den Bildschirm an: 384 bis VIEW_MAX); Menüs sind
+// immer BASE_W breit und stehen in der Mitte
+let W = 384;
+const BASE_W = 384, H = 240, PLAY_H = 208, GROUND = 188;
 
 const RAINBOW = ['#ff3b4a', '#ff9a2e', '#ffe23d', '#4fd24a', '#3ea8ff', '#9b5cff'];
 
@@ -729,7 +732,7 @@ const DIFFS = [
 const diffById = id => DIFFS.find(d => d.id === id) || DIFFS[1];
 // VERSION: steht im Titelbild, damit Tester sagen können, welche Version sie haben.
 // Vor jedem Hochladen der Testversion erhöhen!
-const VERSION = '0.2';
+const VERSION = '0.3';
 // TESTVERSION (tools/tester-build.ps1 baut sie in den Ordner Tester-Version; zum Ausprobieren
 // auch index.html?tester): diese Einstellungen sind fest, vor dem Start wählt man nur das Biom,
 // Godmode gibt es nicht. Eigener Speicherstand (TESTER_SAVE_KEY)
@@ -1107,10 +1110,28 @@ const ctx = cvs.getContext('2d');
 const PX = 2; // echte Pixel pro Spiel-Pixel (feinere Grafik)
 cvs.width = W * PX; cvs.height = H * PX;
 
+// BREITE BILDSCHIRME (Handys quer, ca. 20:9): statt schwarzer Ränder zeigt das Spiel links und rechts
+// mehr. VW = sichtbare Breite (gerade Zahl, BASE_W bis VIEW_MAX), OX = Rand links/rechts gegenüber
+// BASE_W. Im Spiel gilt W = VW; Menüs werden BASE_W breit in der Mitte gezeichnet (MX, siehe drawScene).
+// SAFE_L/SAFE_R = Kamera-Loch und abgerundete Ecken (iPhone quer): dort keine Anzeigen
+const VIEW_MAX = 536;
+let VW = BASE_W, OX = 0, MX = 0, SAFE_L = 0, SAFE_R = 0;
+const safeEl = document.createElement('div');
+safeEl.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+  'padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)';
+document.body.appendChild(safeEl);
 function fit() {
-  const s = Math.min(innerWidth / W, innerHeight / H);
-  cvs.style.width = Math.floor(W * s) + 'px';
+  const iw = innerWidth, ih = innerHeight;
+  VW = window.JRK_VIEW || Math.max(BASE_W, Math.min(VIEW_MAX, 2 * Math.round(H * iw / ih / 2)));
+  W = VW; OX = (VW - BASE_W) / 2;
+  if (cvs.width !== VW * PX) { cvs.width = VW * PX; cvs.height = H * PX; }
+  const s = Math.min(iw / VW, ih / H), cw = Math.floor(VW * s);
+  cvs.style.width = cw + 'px';
   cvs.style.height = Math.floor(H * s) + 'px';
+  const cs = getComputedStyle(safeEl), gap = (iw - cw) / 2;
+  SAFE_L = Math.ceil(Math.max(0, (parseFloat(cs.paddingLeft) || 0) - gap) / s);
+  SAFE_R = Math.ceil(Math.max(0, (parseFloat(cs.paddingRight) || 0) - gap) / s);
+  if (window.JRK_SAFE) [SAFE_L, SAFE_R] = window.JRK_SAFE; // (Tests)
 }
 addEventListener('resize', fit);
 fit();
@@ -1366,10 +1387,22 @@ const BTN = {
   grey:   ['#7a7590', '#7a7590', '#4a4560'],
 };
 let ui = [];
-const mouse = { x: -1, y: -1 };
+const mouse = { x: -1, y: -1 }; // (Bildschirm-Koordinaten, 0 bis VW)
+// Ausschnitt um dx nach rechts verschoben zeichnen (Menüs in der Mitte, Anzeigen am rechten Rand).
+// Knöpfe (ui) und Maus-Hover rechnen die Verschiebung mit (UIX)
+let UIX = 0;
+function shifted(dx, fn) {
+  if (!dx) return fn();
+  ctx.save(); ctx.translate(dx, 0); UIX += dx;
+  const n0 = ui.length;
+  try { fn(); } finally {
+    for (let i = n0; i < ui.length; i++) ui[i] = Object.assign({}, ui[i], { x: ui[i].x + dx });
+    UIX -= dx; ctx.restore();
+  }
+}
 function button(x, y, w, h, label, fn, o = {}) {
   const pal = BTN[o.disabled ? 'grey' : (o.color || 'pink')];
-  const hov = !o.disabled && mouse.x >= x && mouse.x < x + w && mouse.y >= y && mouse.y < y + h;
+  const mx = mouse.x - UIX, hov = !o.disabled && mx >= x && mx < x + w && mouse.y >= y && mouse.y < y + h;
   panel(x, y, w, h, hov ? pal[1] : pal[0]);
   R(x + 2, y + h - 4, w - 4, 2, pal[2]);
   R(x + 2, y + 2, w - 4, 1, 'rgba(255,255,255,0.35)');
@@ -1600,7 +1633,7 @@ function drawHedge(h, x, y, t) {
 // Regenbogen am Himmel nach dem Regen (a = Deckkraft): großer Bogen, steht hinter den Hügeln
 function drawSkyBow(a, yoff = 0) {
   if (a <= 0.01) return;
-  const cx = 236, cy = 182 + yoff, rs = [118, 115, 112, 109, 106, 103, 100];
+  const cx = 236 + OX, cy = 182 + yoff, rs = [118, 115, 112, 109, 106, 103, 100];
   ctx.globalAlpha = a * 0.55;
   for (let dx = -rs[0]; dx <= rs[0]; dx++) for (let i = 0; i < 6; i++) {
     if (Math.abs(dx) > rs[i]) continue;
@@ -2146,6 +2179,11 @@ function drawCeiling(cam, t, B, a, glow) {
 // camY < 0 = Kamera schaut nach oben (Wolkenhimmel): Himmel, Sonne und Deko-Wolken
 // bleiben stehen, Regenbogen/Hügel/Palmen wandern weniger weit nach unten als der Boden.
 function drawBG(cam, t, bottom = PLAY_H, bi = 0, tw = null, camY = 0) {
+  if (MX) { // Menü (BASE_W breit in der Mitte): der Hintergrund füllt trotzdem die ganze Breite
+    const m = MX; MX = 0; W = VW; ctx.save(); ctx.translate(-m, 0);
+    try { drawBG(cam - m, t, bottom, bi, tw, camY); } finally { ctx.restore(); W = BASE_W; MX = m; }
+    return;
+  }
   const B = BIOMES[bi];
   ctx.drawImage(SKIES[bi], 0, 0, W, PLAY_H);
   if (B.stars) for (let i = 0; i < 46; i++) {
@@ -2846,11 +2884,12 @@ function press(id) { if (!inp.held[id]) inp.pressed[id] = true; inp.held[id] = t
 function release(id) { inp.held[id] = false; }
 
 // Nur noch 2 Buttons: links Sliden, rechts Springen (2x = Doppelsprung)
-const CTRL = [
-  { id: 'slide', x: 4,   w: 112, col: 'blue' },
-  { id: 'jump',  x: 268, w: 112, col: 'pink' },
+// Steuerknöpfe unten links/rechts und Pause oben rechts, jeweils am Bildschirmrand (W = sichtbare Breite)
+const ctrlBoxes = () => [
+  { id: 'slide', x: 4 + SAFE_L, w: 112, col: 'blue' },
+  { id: 'jump', x: W - 116 - SAFE_R, w: 112, col: 'pink' },
 ];
-const PAUSE_BTN = { x: 366, y: 3, w: 15, h: 14 };
+const pauseBtn = () => ({ x: VW - 18 - SAFE_R, y: 3, w: 15, h: 14 });
 
 // Überschrift beim Verlieren, je nach Ursache
 const loseTitle = by => by === 'abgrund' ? 'Abgestuerzt!' : (by === 'viki' || by === 'hund') ? 'Erwischt!' : 'Autsch!';
@@ -2996,10 +3035,10 @@ const Play = {
 
     for (const a of this.lv.animals) {
       if (a.fly) { a.x += a.fly.vx * dt; a.y += a.fly.vy * dt; a.fly.vy += 600 * dt; a.rot += 10 * dt; }
-      else if (a.type === 'igel' && a.x - p.x < W && !this.tut && !a.ledge) { // im Tutorial (und auf Plattformen) stehen Igel still
+      else if (a.type === 'igel' && a.x - p.x < BASE_W && !this.tut && !a.ledge) { // im Tutorial (und auf Plattformen) stehen Igel still
         a.x = Math.max(a.stopX ?? -1e9, a.x - 10 * dt); // (vor dem nächsten Tier bleibt er stehen)
       }
-      else if (a.vx && !a.hit && a.x - p.x < W) a.x = Math.max(a.stopX ?? -1e9, a.x - a.vx * dt); // (fliegt nirgends hinein)
+      else if (a.vx && !a.hit && a.x - p.x < BASE_W) a.x = Math.max(a.stopX ?? -1e9, a.x - a.vx * dt); // (fliegt nirgends hinein)
     }
 
     // Schwebende Wolken: alles darauf (und die Katze) bewegt sich mit
@@ -3478,7 +3517,7 @@ const Play = {
         if (!invincible && fallVy > 0 && prevFeet <= c.y - 5 + 4) {
           // von oben draufgesprungen: Katze federt ab. Ist Viki schon im Bild, fliegt der Hund zu ihr
           // und lenkt sie ab - sonst fliegt er einfach davon
-          const vsx = d.x - (p.x - 100), vsy = d.y - (this.camY || 0);
+          const vsx = d.x - (p.x - 100 - OX), vsy = d.y - (this.camY || 0);
           if (!d.off && vsx > -16 && vsy > 4 && vsy - 12 < PLAY_H) c.toViki = { t: 0, x0: c.x, y0: c.y, dur: Math.max(0.5, Math.min(1.1, (c.x - d.x) / 320)) };
           else c.fly = { vx: 120, vy: -220 };
           c.rot = 0; Sound.boing(); Sound.miau();
@@ -3500,7 +3539,7 @@ const Play = {
 
   // Fremder Hund startet rechts außerhalb des Bildes, zielt grob auf die Katze
   spawnChaser(L) {
-    const p = this.p, x = p.x + W - 60;
+    const p = this.p, x = p.x + W - 60 - OX; // 40 hinter dem rechten Bildrand (die Katze steht bei 100 + OX)
     let y = Math.random() < 0.5 ? groundAt(this.lv, x) - 12 : 70 + Math.random() * 70;
     // Wolkenhimmel: ungefähr auf der Höhe der Katze (die Kamera kann ja weit oben sein)
     if (isSkyLevel(this.lv.level) || this.lv.noGround) y = Math.max(this.lv.level === 'ebenen' ? -1e9 : -10, Math.min(groundAt(this.lv, x) - 12, p.y - 6 + (Math.random() - 0.5) * 80));
@@ -4143,7 +4182,7 @@ const Play = {
     // Hunde-Zähler
     if (c.floatT < 0 && this.state === 'cave' && !this.tut) { // im Tutorial steht dort die Erklärung
       const rest = c.left + c.dogs.filter(d => !d.fly && d.x > c.cx).length;
-      panel(132, 30, 120, 13, '#3a2a5a');
+      panel(W / 2 - 60, 30, 120, 13, '#3a2a5a');
       text('Ausweichen!  Noch ' + rest + ' Hunde', W / 2, 34, '#ffffff', 1, 'center');
     }
   },
@@ -4170,7 +4209,7 @@ const Play = {
   draw() {
     if (this.cave) { this.drawCave(); this.drawOverlay(); return; } // Abgrund-Höhle
     const p = this.p, t = this.t;
-    const cam = Math.round(p.x - 100), camY = Math.round(this.camY || 0);
+    const cam = Math.round(p.x - 100 - OX), camY = Math.round(this.camY || 0); // (breiter Bildschirm: Katze um OX weiter rechts)
     ctx.save();
     if (this.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 4), Math.round((Math.random() - 0.5) * 4));
 
@@ -4393,18 +4432,22 @@ const Play = {
       const s = this.tutCur, n = s.text.length, y0 = s.y || 32;
       const h = 10 + n * 9 + (this.tutWait ? 11 : 0);
       // rechts neben der Anzeige oben links (Herzen, Score, Stufe, Skibbidiboop/Magnet)
-      panel(92, y0, 288, h, '#fff6e0', this.tutWait ? '#ff4fa3' : '#1a0f2e');
-      s.text.forEach((ln, i) => text(ln, 236, y0 + 6 + i * 9, '#1a0f2e', 1, 'center'));
-      if (this.tutWait && Math.floor(t * 3) % 2 === 0) text('Jetzt druecken!', 236, y0 + 6 + n * 9 + 2, '#ff4fa3', 1, 'center');
+      shifted(OX, () => {
+        panel(92, y0, 288, h, '#fff6e0', this.tutWait ? '#ff4fa3' : '#1a0f2e');
+        s.text.forEach((ln, i) => text(ln, 236, y0 + 6 + i * 9, '#1a0f2e', 1, 'center'));
+        if (this.tutWait && Math.floor(t * 3) % 2 === 0) text('Jetzt druecken!', 236, y0 + 6 + n * 9 + 2, '#ff4fa3', 1, 'center');
+      });
     }
 
     if (this.paused) {
-      R(0, 0, W, H, 'rgba(26,15,46,0.7)');
-      panel(112, 44, 160, 136, '#fff6e0');
-      text('Pause', W / 2, 56, '#1a0f2e', 3, 'center');
-      button(132, 84, 120, 24, 'Weiter', () => this.setPause(false), { color: 'green' });
-      button(132, 114, 120, 24, 'Neustart', () => this.reset(), { color: 'blue' });
-      button(132, 144, 120, 24, 'Menue', () => go('title'), { color: 'pink' });
+      R(-MX, 0, VW, H, 'rgba(26,15,46,0.7)');
+      shifted(OX, () => {
+        panel(112, 44, 160, 136, '#fff6e0');
+        text('Pause', BASE_W / 2, 56, '#1a0f2e', 3, 'center');
+        button(132, 84, 120, 24, 'Weiter', () => this.setPause(false), { color: 'green' });
+        button(132, 114, 120, 24, 'Neustart', () => this.reset(), { color: 'blue' });
+        button(132, 144, 120, 24, 'Menue', () => go('title'), { color: 'pink' });
+      });
     }
   },
 
@@ -4435,6 +4478,8 @@ const Play = {
     // info = Schwierigkeit/Rekord sichtbar (am Start und bei neuer Stufe kurz), 0..1 zum Ausblenden
     const fade = v => Math.max(0, Math.min(1, v / 0.4));
     const info = this.tut ? 1 : fade(this.infoT);
+    // breiter Bildschirm: links bleibt links (SAFE_L), Buchstaben und Pause rechts, Meter in der Mitte
+    shifted(SAFE_L, () => {
     R(2, 2, 86, 36, 'rgba(26,15,46,0.85)');
     for (let i = 0; i < p.lives; i++) img(i < p.lives - p.dmg ? SPR.herz : SPR.herzLeer, 5 + i * 9, 6);
     const fx = 8 + p.lives * 9;
@@ -4445,12 +4490,14 @@ const Play = {
     text(this.score(), 27, 17, '#ffffff', 1.5, 'left', '#1a0f2e');
     // Stufe (leuchtet kurz gelb, wenn eine neue erreicht ist)
     text(this.tut ? 'Tutorial' : 'Stufe ' + this.stage, 5, 30, this.infoT > 0 && !this.tut && Math.floor(this.t * 4) % 2 ? '#ffe23d' : '#bba8e0', 1);
+    });
 
     // Buchstaben-Anzeige: Name der nächsten Katze (oder K-I-T-T-E-N)
     const tgt = letterTarget();
     const word = tgt ? tgt.unlock.word : LETTERS.join('');
     const got = tgt ? catLetters(tgt) : this.letters;
     const sub = Math.max(info, fade(this.letterT)); // "fuer ..." nur kurz (Start, neue Stufe, Buchstabe)
+    shifted(W - BASE_W - SAFE_R, () => {
     R(262, 2, 62, Math.round(13 + 11 * sub), 'rgba(26,15,46,0.85)');
     const lx = 293 - (word.length * 8) / 2;
     word.split('').forEach((ch, i) => {
@@ -4462,9 +4509,11 @@ const Play = {
       text(tgt ? 'fuer ' + tgt.name.split('-')[0] : 'Bonus', 293, 17, '#bba8e0', 1, 'center');
       ctx.globalAlpha = 1;
     }
+    });
 
     // Gelaufene Meter; Schwierigkeit und Rekord nur kurz (am Start und bei neuer Stufe)
     const mh = Math.round(15 + 9 * info);
+    shifted(OX, () => {
     R(150, 2, 84, mh, 'rgba(26,15,46,0.85)');
     const best = this.recordM;
     text(this.run.meters + ' m', 192, 5, this.recordBeat ? '#ffe23d' : '#ffffff', 2, 'center', '#1a0f2e');
@@ -4476,7 +4525,9 @@ const Play = {
     }
     const gy = 3 + mh;
     if (this.god) { panel(150, gy, 84, 11, '#ffe23d'); text('Godmode', 192, gy + 3, '#1a0f2e', 1, 'center'); }
+    });
 
+    shifted(SAFE_L, () => {
     // Viki-Abstand: je röter, desto näher
     const gap = Math.max(0, Math.min(1, (p.x - this.dog.x) / 300));
     R(90, 5, 54, 5, '#1a0f2e');
@@ -4522,9 +4573,11 @@ const Play = {
     };
     if (p.starT > 0) effectBar((x, y) => drawSkib(x, y, this.t, true), 'Skibbidiboop', p.starT, NIP_TIME, x => RAINBOW[(Math.floor((x + this.t * 60) / 6)) % 6]);
     if (p.magT > 0) effectBar((x, y) => drawMagnet(x, y, this.t, true), 'Magnet', p.magT, MAGNET_TIME, x => Math.floor((x + this.t * 30) / 8) % 2 ? '#ff3b4a' : '#9fdcff');
+    });
 
-    panel(PAUSE_BTN.x, PAUSE_BTN.y, PAUSE_BTN.w, PAUSE_BTN.h, '#3a2a5a');
-    R(371, 7, 2, 6, '#ffffff'); R(375, 7, 2, 6, '#ffffff');
+    const pb = pauseBtn();
+    panel(pb.x, pb.y, pb.w, pb.h, '#3a2a5a');
+    R(pb.x + 5, 7, 2, 6, '#ffffff'); R(pb.x + 9, 7, 2, 6, '#ffffff');
   },
 
   drawControls() {
@@ -4532,7 +4585,7 @@ const Play = {
     R(0, PLAY_H, W, H - PLAY_H, '#2a1840');
     const by = 212, bh = 26;
 
-    for (const c of CTRL) {
+    for (const c of ctrlBoxes()) {
       const down = !!inp.held[c.id];
       const pal = BTN[c.col];
       const y = by + (down ? 1 : 0), h = bh - (down ? 1 : 0);
@@ -4556,7 +4609,7 @@ const Play = {
     // Tutorial: den passenden Button blinkend umranden
     if (this.tutWait && Math.floor(this.t * 4) % 2 === 0) {
       const ids = { jump: ['jump'], slide: ['slide'], jumpslide: ['jump', 'slide'], any: ['jump'] }[this.tutWait];
-      for (const c of CTRL) if (ids.includes(c.id)) {
+      for (const c of ctrlBoxes()) if (ids.includes(c.id)) {
         R(c.x - 2, by - 2, c.w + 4, 2, '#ffe23d'); R(c.x - 2, by + bh, c.w + 4, 2, '#ffe23d');
         R(c.x - 2, by - 2, 2, bh + 4, '#ffe23d'); R(c.x + c.w, by - 2, 2, bh + 4, '#ffe23d');
       }
@@ -4565,6 +4618,7 @@ const Play = {
 
     // Combo: Multiplikator + ablaufender 3-Sekunden-Balken (statt Score, der ist jetzt oben links)
     const cb = this.combo;
+    shifted(OX, () => {
     const big = cb.pop > 0 && Math.floor(cb.pop * 10) % 2 === 0;
     if (cb.mult > 1) rainbowText('x' + cb.mult, 139, by + (big ? 11 : 12), big ? 2 : 1.5, this.t);
     else text('x1', 139, by + 13, cb.left > 0 ? '#bba8e0' : '#5a4a7a', 1.5, 'center');
@@ -4573,6 +4627,7 @@ const Play = {
       const f = cb.left / p.C.combo;
       R(153, by + 14, 100 * f, 5, f < 0.33 && Math.floor(this.t * 8) % 2 ? '#ff3b4a' : RAINBOW[Math.min(5, cb.mult)]);
     }
+    });
   },
 };
 
@@ -4616,7 +4671,9 @@ const Title = {
     text((TESTER ? 'Testversion ' : 'Version ') + VERSION, W - 5, 24, TESTER ? '#ffe23d' : '#f2d9b0', 1, 'right', '#1a0f2e');
     if (TESTER) button(W - 74, 167, 68, 16, 'Feedback', openFeedback, { color: 'yellow', sc: 1 });
 
-    text('Leertaste: springen (in der Luft nochmal = Doppelsprung)   Pfeil runter: sliden   P: Pause',
+    if (matchMedia('(pointer: coarse)').matches) text('Rechts tippen: springen (in der Luft nochmal: Doppelsprung)   Links tippen: sliden',
+      W / 2, 226, '#f2d9b0', 1, 'center');
+    else text('Leertaste: springen (in der Luft nochmal = Doppelsprung)   Pfeil runter: sliden   P: Pause',
       W / 2, 226, '#f2d9b0', 1, 'center');
   },
 };
@@ -4627,7 +4684,7 @@ const Title = {
 const Cats = {
   draw() {
     drawBG(T * 15, T, H);
-    R(0, 0, W, H, 'rgba(26,15,46,0.35)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.35)');
     rainbowText('Waehle deine Katze', W / 2, 8, 2, T);
     if (!CATS[save.cat] || !ownsCat(CATS[save.cat])) save.cat = 0;
     // 6 Katzen + die eigene Katze (oder die Karte "Neue Katze" für den Katzeneditor)
@@ -4707,7 +4764,7 @@ const Diff = {
     if (TESTER) return this.drawTester();
     const bc = BIOME_CHOICES.find(b => b.id === save.biomeChoice) || BIOME_CHOICES[0];
     drawBG(T * 15, T, H, bc.bi ?? 0);
-    R(0, 0, W, H, 'rgba(26,15,46,0.4)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.4)');
     rainbowText('Vor dem Start', W / 2, 4, 2, T);
     const label = (s, y) => text(s, 8, y, '#ffffff', 1, 'left', '#1a0f2e');
     const set = (k, v) => { save[k] = v; persist(); Sound.click(); };
@@ -4776,7 +4833,7 @@ const Diff = {
   drawTester() {
     const bc = BIOME_CHOICES.find(b => b.id === save.biomeChoice) || BIOME_CHOICES[0];
     drawBG(T * 15, T, H, bc.bi ?? 0);
-    R(0, 0, W, H, 'rgba(26,15,46,0.4)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.4)');
     rainbowText('Vor dem Start', W / 2, 4, 2, T);
     const label = (s, y) => text(s, 8, y, '#ffffff', 1, 'left', '#1a0f2e');
     const d = diffById(save.diff), lvl = LEVELS.find(l => l.id === save.level) || LEVELS[0];
@@ -4825,7 +4882,7 @@ const Store = {
   enter(back) { this.back = back || 'title'; this.sel = null; },
   draw() {
     drawBG(T * 15, T, H);
-    R(0, 0, W, H, 'rgba(26,15,46,0.45)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     rainbowText('Katzen-Store', W / 2, 6, 2, T);
     fishBadge(W - 68, 3);
 
@@ -4979,7 +5036,7 @@ const Result = {
   draw() {
     const r = this.r;
     drawBG(T * 20, T, H);
-    R(0, 0, W, H, 'rgba(26,15,46,0.45)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     panel(72, 8, 240, 200, '#fff6e0');
     text(loseTitle(r.loseBy), W / 2, 16, '#ff3b4a', 4, 'center', '#1a0f2e');
     text(r.cat + ': ' + r.meters + ' m' + (r.maxLayer ? '  -  Ebene ' + r.maxLayer : '') + (r.bridges ? '  -  ' + r.bridges + 'x Trampolin' : '') + '  -  gestoppt von: ' + (CAUSES[r.loseBy] || '?'), W / 2, 42, '#5a4a7a', 1, 'center');
@@ -5053,7 +5110,7 @@ const AbilityPick = {
   },
   draw() {
     drawBG(T * 15, T, H);
-    R(0, 0, W, H, 'rgba(26,15,46,0.45)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     const c = CATS[this.i] || CATS[0], cur = save.catAbility[c.id];
     rainbowText(c.name.split('-')[0] + ' ist Bosscat!', W / 2, 4, 2, T);
     text('Waehle eine Faehigkeit (du kannst sie spaeter wieder aendern):', W / 2, 20, '#ffffff', 1, 'center', '#1a0f2e');
@@ -5083,7 +5140,7 @@ const AbilityPick = {
 const Stats = {
   draw() {
     drawBG(T * 15, T, H, 3);
-    R(0, 0, W, H, 'rgba(26,15,46,0.45)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     rainbowText('Statistik', W / 2, 6, 2, T);
     const st = save.stats;
     panel(8, 22, 368, 184, '#fff6e0');
@@ -5214,7 +5271,7 @@ const Editor = {
 
   draw() {
     drawBG(T * 15, T, H);
-    R(0, 0, W, H, 'rgba(26,15,46,0.45)');
+    R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     rainbowText('Katzeneditor', W / 2, 3, 2, T);
     ED_STEPS.forEach((s, k) => button(8 + k * 124, 21, 120, 13, s, k <= this.maxStep && k !== this.step ? () => this.goStep(k) : null,
       { color: k === this.step ? 'pink' : 'purple', disabled: k > this.maxStep, sc: 1 }));
@@ -5241,7 +5298,7 @@ const Editor = {
       R(px, py, z, z, ch === 'o' ? OWN_OUTLINE : ch === 'w' ? eye : OWN_COLORS[parseInt(this.cells[y * OWN_W + x], 36)] || OWN_COLORS[0]);
     }
     // Pinsel-Vorschau unter der Maus
-    const c = this.cellAt(mouse.x, mouse.y);
+    const c = this.cellAt(mouse.x - UIX, mouse.y);
     if (c) {
       const r = this.tool === 'dick' ? 1 : 0, bx = ED.x + (c[0] - r) * z, by = ED.y + (c[1] - r) * z, bw = (2 * r + 1) * z;
       R(bx, by, bw, 1, '#ff4fa3'); R(bx, by + bw - 1, bw, 1, '#ff4fa3'); R(bx, by, 1, bw, '#ff4fa3'); R(bx + bw - 1, by, 1, bw, '#ff4fa3');
@@ -5335,7 +5392,7 @@ function tryFullscreen() {
 const ptrs = new Map();
 function toLocal(e) {
   const r = cvs.getBoundingClientRect();
-  return { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
+  return { x: (e.clientX - r.left) / r.width * VW, y: (e.clientY - r.top) / r.height * H };
 }
 const inBox = (x, y, b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
 
@@ -5346,22 +5403,18 @@ cvs.addEventListener('pointerdown', e => {
   try { cvs.focus({ preventScroll: true }); window.focus(); } catch (err) {}
   const { x, y } = toLocal(e);
   mouse.x = x; mouse.y = y;
-  if (scene === Play && !Play.paused && (Play.state === 'run' || Play.state === 'ready')) {
-    if (inBox(x, y, PAUSE_BTN)) { Play.setPause(true); return; }
-    if (Play.state === 'run') {
-      if (y >= PLAY_H) {
-        for (const c of CTRL) if (x >= c.x - 2 && x < c.x + c.w + 2) {
-          press(c.id); ptrs.set(e.pointerId, c.id);
-          try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
-        }
-        return;
-      }
-      press('jump'); ptrs.set(e.pointerId, 'jump'); // Tippen ins Spielfeld = springen
+  if (scene === Play && !Play.paused && (Play.state === 'run' || Play.state === 'ready' || Play.state === 'cave')) {
+    if (inBox(x, y, pauseBtn())) { Play.setPause(true); return; }
+    if (Play.state !== 'ready') {
+      // irgendwo LINKS tippen = sliden, irgendwo RECHTS = springen (auch auf die Knöpfe unten)
+      const id = x < VW / 2 ? 'slide' : 'jump';
+      press(id); ptrs.set(e.pointerId, id);
+      try { cvs.setPointerCapture(e.pointerId); } catch (err) {}
       return;
     }
   }
   // Szenen mit eigener Maus-/Finger-Bedienung (Malen im Katzeneditor)
-  if (scene.pointer && scene.pointer('down', x, y)) { try { cvs.setPointerCapture(e.pointerId); } catch (err) {} return; }
+  if (scene.pointer && scene.pointer('down', x - (scene === Play ? 0 : OX), y)) { try { cvs.setPointerCapture(e.pointerId); } catch (err) {} return; }
   for (let i = ui.length - 1; i >= 0; i--) {
     if (inBox(x, y, ui[i])) { Sound.click(); ui[i].fn(); return; }
   }
@@ -5375,7 +5428,7 @@ cvs.addEventListener('pointerup', e => { openPendingLink(); endPtr(e); }); // (F
 cvs.addEventListener('pointercancel', endPtr);
 cvs.addEventListener('pointermove', e => {
   const l = toLocal(e); mouse.x = l.x; mouse.y = l.y;
-  if (scene.pointer) scene.pointer('move', l.x, l.y);
+  if (scene.pointer) scene.pointer('move', l.x - (scene === Play ? 0 : OX), l.y);
 });
 cvs.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -5429,16 +5482,22 @@ document.addEventListener('visibilitychange', () => {
 // Hauptschleife
 // ---------------------------------------------------------------------
 let T = 0, last = performance.now();
+// Spiel über die ganze sichtbare Breite (W = VW); Menüs BASE_W breit in der Mitte (MX), ihr
+// Hintergrund (drawBG) und das Abdunkeln (R(-MX, 0, VW, ...)) füllen trotzdem alles
+function drawScene() {
+  ctx.setTransform(PX, 0, 0, PX, 0, 0); ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = '#1a0f2e'; ctx.fillRect(0, 0, VW, H);
+  if (scene === Play || !OX) { W = VW; MX = 0; scene.draw(); return; }
+  MX = OX; W = BASE_W;
+  try { shifted(MX, () => scene.draw()); } finally { W = VW; MX = 0; }
+}
 function frame(now) {
   const dt = Math.min(0.033, Math.max(0, (now - last) / 1000));
   last = now; T += dt;
   try {
     if (scene.update) scene.update(dt);
     ui = [];
-    ctx.setTransform(PX, 0, 0, PX, 0, 0);
-    ctx.globalAlpha = 1;
-    ctx.imageSmoothingEnabled = false;
-    scene.draw();
+    drawScene();
   } catch (err) { console.error(err); }
   inp.pressed = {};
   requestAnimationFrame(frame);
@@ -5450,9 +5509,11 @@ window.JRK = {
   go, Play, Store, Editor, Cats, save, press, release, refreshMissions, syncOwnCats, catStats, catRank, addCatPts, groundAt,
   step(dt) {
     T += dt; scene.update && scene.update(dt); ui = [];
-    ctx.setTransform(PX, 0, 0, PX, 0, 0); ctx.imageSmoothingEnabled = false;
-    scene.draw(); inp.pressed = {};
+    drawScene(); inp.pressed = {};
   },
+  // sichtbare Breite erzwingen (Tests: breiter Handy-Bildschirm), 0 = wieder automatisch
+  view(vw, safe) { window.JRK_VIEW = vw || 0; window.JRK_SAFE = safe || null; fit(); return { VW, OX, W, SAFE_L, SAFE_R }; },
+  ui: () => ui,
   // nur rechnen, nicht zeichnen (für schnelle automatische Tests)
   sim(dt) { T += dt; scene.update && scene.update(dt); inp.pressed = {}; },
   key(code, down) { (down ? onKeyDown : onKeyUp)({ code, key: '', repeat: false, preventDefault() {} }); },
