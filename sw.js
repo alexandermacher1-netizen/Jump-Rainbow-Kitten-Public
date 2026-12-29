@@ -1,7 +1,7 @@
 // Offline-Speicher der Testversion. Immer zuerst aus dem Netz laden (dann haben Tester sofort die
-// neueste Version), ohne Internet aus dem Speicher. 0.3-20261228-230941 setzt tools/tester-build.ps1 ein:
+// neueste Version), ohne Internet aus dem Speicher. 0.4-20261228-235549 setzt tools/tester-build.ps1 ein:
 // jede neue Version ändert diese Datei, dann tauscht der Browser den Speicher aus.
-const CACHE = 'jrk-tester-0.3-20261228-230941';
+const CACHE = 'jrk-tester-0.4-20261228-235549';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {

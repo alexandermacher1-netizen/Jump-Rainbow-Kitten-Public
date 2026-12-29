@@ -61,7 +61,10 @@ const FONT = {
   ' ': '00000', '.': '00002', ',': '00024', '!': '22202', '?': '71202', ':': '02020',
   '-': '00700', '+': '02720', '/': '11244', '(': '12221', ')': '42224', '*': '05250',
   '<': '12421', '>': '42124', '=': '07070', '%': '51245', '#': '57575', "'": '22000',
-  '&': '66753', '_': '00007'
+  '&': '66753', '_': '00007',
+  // Umlaute: 6 Zeilen - die erste (Punkte) steht 1 Pixel über der Zeile, darunter eine Lücke
+  // und der Buchstabe 4 Zeilen hoch
+  'Ä': '507575', 'Ö': '507557', 'Ü': '505557'
 };
 
 // ---------------------------------------------------------------------
@@ -280,11 +283,11 @@ const CAT_BASE = { jump: 300, speed: 1, combo: 3, lives: 3 };
 // Fähigkeiten zum Aussuchen (für Bosscats): set = was sich an den Werten ändert.
 // guard = wehrt alle X Sekunden Viki ab, float = fällt langsamer (schwebt)
 const ABILITIES = [
-  { id: 'jump',  lines: ['Springt', 'hoeher'],      info: ['hoeher auf', 'die Wolken'], set: { jump: 335 } },
-  { id: 'speed', lines: ['Rennt', 'schneller'],     info: ['haengt Viki', 'leichter ab'], set: { speed: 1.1 } },
+  { id: 'jump',  lines: ['Springt', 'höher'],      info: ['höher auf', 'die Wolken'], set: { jump: 335 } },
+  { id: 'speed', lines: ['Rennt', 'schneller'],     info: ['hängt Viki', 'leichter ab'], set: { speed: 1.1 } },
   { id: 'guard', lines: ['Faucht Viki', 'weg'],     info: ['alle 30', 'Sekunden'],      set: { guard: 30 } },
   { id: 'float', lines: ['Schwebt', 'beim Fallen'], info: ['landet', 'sanfter'],        set: { float: 0.55 } },
-  { id: 'lives', lines: ['4 Leben', 'statt 3'],     info: ['haelt mehr', 'aus'],        set: { lives: 4 } },
+  { id: 'lives', lines: ['4 Leben', 'statt 3'],     info: ['hält mehr', 'aus'],        set: { lives: 4 } },
 ];
 const CAT_FRAMES = CATS.map(c => catFrames2(c.pal, c.look));
 
@@ -604,17 +607,22 @@ const isSkyLevel = lvl => lvl === 'wolken' || lvl === 'ebenen';
 // zur nächsten eine Stufe hinauf / hinunter geht; upGap = so viel kürzer ist die Lücke vor einer
 // höheren Wolke). Oben bleibt sie, bis sie runterfällt - dann geht ein Fallschirm auf und sie
 // schwebt zurück auf den Boden (von jeder Ebene ganz nach unten). Oben hat Viki Flügel: dort hängt
-// man sie nur mit dem Turbo der Regenbögen ab. Regenbogenfische gibt es erst ab der 2. Ebene.
-const SKY_ROW = { y: [0, -26, -52], up: 0.35, down: 0.5, upGap: 14 };
+// man sie nur mit dem Turbo der Regenbögen ab. Regenbogenfische gibt es nur auf der obersten Ebene.
+// downGap = so viel länger ist die Lücke vor einer tieferen Wolke (eine Ebene kann mit row eine
+// eigene Reihe haben, siehe SKY_LEVELS)
+const SKY_ROW = { y: [0, -26, -52], up: 0.35, down: 0.5, upGap: 14, downGap: 0 };
 // Die 3 Himmelsebenen (von unten nach oben; auf den unteren beiden gibt es wieder DROPS Symbole
 // für das nächste Trampolin). y = Höhe der untersten Wolkenstufe (weit über dem Bildschirm),
 // rainbows = Anteil Regenbögen unter den Wolken, gold / blue = Anteil Regenbogenfische / blaue
-// Fische auf den Wolken und auf dem Flug dorthin, bow = Fisch-Bogen nach dem Regen (blau / nur in
-// der mitte ein Regenbogenfisch / alle), col = Farbe der Anzeige oben links
+// Fische auf den Wolken (Regenbogenfische nur ganz oben; auf dem Flug dorthin nur blaue), bow =
+// Fisch-Bogen nach dem Regen (blau / nur in der mitte ein Regenbogenfisch / alle), birds = Chance
+// auf einen Vogel je Wolke (x Vögel der Schwierigkeit, mindestens birdMin), row = eigene Wolkenreihe
+// (ganz oben: größere Stufen, da muss man springen), col = Farbe der Anzeige oben links
 const SKY_LEVELS = [
-  { name: 'Wolken 1', title: 'Wolkenebene!',        y: -60,  rainbows: 0,    gold: 0,    blue: 0.3, bow: 'blau',  col: '#7fd0ff' },
-  { name: 'Wolken 2', title: 'Zweite Wolkenebene!', y: -300, rainbows: 0.35, gold: 0.08, blue: 0.3, bow: 'mitte', col: '#b9a8ff' },
-  { name: 'Regenbogen', title: 'Regenbogenebene!',  y: -540, rainbows: 0.9,  gold: 0.3,  blue: 0.3, bow: 'alle',  col: '#ff8fd0' },
+  { name: 'Wolken 1', title: 'Wolkenebene!',        y: -60,  rainbows: 0,    gold: 0,   blue: 0.3, bow: 'blau', birds: 0.5, col: '#7fd0ff' },
+  { name: 'Wolken 2', title: 'Zweite Wolkenebene!', y: -300, rainbows: 0.35, gold: 0,   blue: 0.3, bow: 'blau', birds: 0.5, col: '#b9a8ff' },
+  { name: 'Regenbogen', title: 'Regenbogenebene!',  y: -540, rainbows: 0.55, gold: 0.3, blue: 0.3, bow: 'alle', birds: 1.5, birdMin: 0.8,
+    row: { y: [0, -38, -76], up: 0.5, down: 0.5, upGap: 14, downGap: 16 }, col: '#ff8fd0' },
 ];
 // Gras-Plattformen: w = Breite (von-bis), h = Höhe über dem Boden (von-bis: höher als ein Sprung
 // reicht - Tommy schafft ca. 62 - aber mit dem Doppelsprung gut erreichbar, der schafft ca. 100),
@@ -630,11 +638,12 @@ const DROPS = 3, DROP_EVERY = [700, 1000], DROP_SKY = [500, 800];
 // Am Boden gibt es im Ebenen-Modus viel weniger Fische als sonst (ground = Anteil der üblichen
 // Bodenfische), oben auf den Wolken dafür mehr: skyEmpty = Anteil Wolken ohne Fisch (sonst 0.55)
 const EBENEN_FISH = { ground: 0.25, skyEmpty: 0.15 };
-// Fallschirm: geht auf, sobald die Katze open Pixel unter die unterste Wolkenstufe fällt.
+// Fallschirm: geht auf, sobald die Katze open Pixel unter die unterste Wolkenstufe fällt
+// (70 = ca. 0,4 s nach dem Runterlaufen: genug Zeit, sich mit einem Sprung in der Luft zu retten).
 // vy = Sinkgeschwindigkeit, fwd / mid / back = Tempo (x Lauftempo) mit JUMP / ohne Taste / mit SLIDE.
 // Von hoch oben geht es schneller: mehr als far Pixel über dem Boden sinkt sie um k Pixel/s je
 // Pixel darüber schneller (bremst also ab, je näher der Boden kommt)
-const PARA = { open: 30, vy: 62, fwd: 1.6, mid: 1, back: 0.35, far: 230, k: 1.6 };
+const PARA = { open: 70, vy: 62, fwd: 1.6, mid: 1, back: 0.35, far: 230, k: 1.6 };
 // TRAMPOLIN (Ebenen-Modus): mit DROPS Symbolen steht ahead Pixel vor der Katze ein Trampolin
 // (w breit; auf dem Boden oder - auf den Wolken - auf der nächsten passenden Wolke). Wer
 // hineinläuft (oder höchstens catch Pixel darüber hinwegspringt), fliegt von allein in fly
@@ -718,13 +727,13 @@ const CAUSES = { igel: 'Igel', kuh: 'Kuh', huhn: 'Huhn', vogel: 'Vogel', schaf: 
 // ---------------------------------------------------------------------
 const DIFFS = [
   { id: 'easy',     name: 'Easy',     color: 'green',  space: 1.5,  birds: 0.6, dog: -0.06, chaser: 2.0,  pits: 0.5, pitW: 0.8,  fish: 0.75,
-    desc: ['Wenige Tiere', 'Viki langsam', 'Selten Hunde', 'Kaum Abgruende'] },
+    desc: ['Wenige Tiere', 'Viki langsam', 'Selten Hunde', 'Kaum Abgründe'] },
   { id: 'normal',   name: 'Normal',   color: 'blue',   space: 1,    birds: 1,   dog: 0,     chaser: 1,    pits: 1,   pitW: 1,    fish: 1,
-    desc: ['Normal', 'Viki normal', 'Manchmal Hunde', 'Einige Abgruende'] },
+    desc: ['Normal', 'Viki normal', 'Manchmal Hunde', 'Einige Abgründe'] },
   { id: 'schwer',   name: 'Schwer',   color: 'purple', space: 0.8,  birds: 1.3, dog: 0.04,  chaser: 0.65, pits: 1.4, pitW: 1.15, fish: 1.25,
-    desc: ['Viele Tiere', 'Viki schnell', 'Oft Hunde', 'Viele Abgruende'] },
+    desc: ['Viele Tiere', 'Viki schnell', 'Oft Hunde', 'Viele Abgründe'] },
   { id: 'hardcore', name: 'Hardcore', color: 'pink',   space: 0.65, birds: 1.6, dog: 0.08,  chaser: 0.4,  pits: 1.8, pitW: 1.3,  fish: 1.5,
-    desc: ['Tiere ueberall', 'Viki rasend', 'Staendig Hunde', 'Breite Abgruende'] },
+    desc: ['Tiere überall', 'Viki rasend', 'Ständig Hunde', 'Breite Abgründe'] },
   // Steigend: beginnt wie Easy und wird bis RAMP_X (Pixel, 10 px = 1 m) zu Hardcore
   { id: 'steigend', name: 'Steigend', color: 'yellow', ramp: 15000, fish: 1.1,
     desc: ['Von Easy', 'bis Hardcore', 'in ca. 1500 m', '(zum Testen)'] },
@@ -732,7 +741,7 @@ const DIFFS = [
 const diffById = id => DIFFS.find(d => d.id === id) || DIFFS[1];
 // VERSION: steht im Titelbild, damit Tester sagen können, welche Version sie haben.
 // Vor jedem Hochladen der Testversion erhöhen!
-const VERSION = '0.3';
+const VERSION = '0.4';
 // TESTVERSION (tools/tester-build.ps1 baut sie in den Ordner Tester-Version; zum Ausprobieren
 // auch index.html?tester): diese Einstellungen sind fest, vor dem Start wählt man nur das Biom,
 // Godmode gibt es nicht. Eigener Speicherstand (TESTER_SAVE_KEY)
@@ -811,7 +820,7 @@ const MISSIONS = [
   { id: 'meters', n: [200, 400, 700, 1000, 1500], text: n => 'Lauf ' + n + ' m weit',            value: r => r.meters },
   { id: 'nohit',  n: [150, 300, 500, 800],        text: n => n + ' m ohne Treffer',             value: r => r.noHit },
   { id: 'stomp',  n: [3, 5, 8, 12],               text: n => 'Stampfe ' + n + ' Tiere',          value: r => r.stomps },
-  { id: 'birds',  n: [2, 4, 6],                   text: n => 'Stampfe ' + n + ' Voegel',         value: r => r.birdStomps },
+  { id: 'birds',  n: [2, 4, 6],                   text: n => 'Stampfe ' + n + ' Vögel',         value: r => r.birdStomps },
   { id: 'mult',   n: [2, 3, 4, 5],                text: n => 'Erreiche Multiplikator x' + n,    value: r => r.bestMult },
   { id: 'gold',   n: [3, 6, 10, 15],              text: n => 'Sammle ' + n + ' Regenbogenfische', value: r => r.gold },
   { id: 'fish',   n: [30, 60, 100, 150],          text: n => 'Sammle ' + n + ' Fische',          value: r => r.fish + (r.blue || 0) },
@@ -820,7 +829,7 @@ const MISSIONS = [
   { id: 'slides', n: [3, 6, 10],                  text: n => 'Slide unter ' + n + ' Tieren durch', value: r => r.slides },
   { id: 'letters',n: [2, 4, 6],                   text: n => 'Sammle ' + n + ' Buchstaben',      value: r => r.letters },
   { id: 'turbo',  n: [2, 4, 6],                   text: n => n + 'x Regenbogen-Turbo',           value: r => r.turbos },
-  { id: 'pits',   n: [2, 4, 7, 10],               text: n => 'Spring ueber ' + n + ' Abgruende',  value: r => r.pits },
+  { id: 'pits',   n: [2, 4, 7, 10],               text: n => 'Spring über ' + n + ' Abgründe',  value: r => r.pits },
 ];
 const missionReward = tier => Math.min(150, 40 + tier * 20);
 
@@ -861,33 +870,33 @@ function difficulty(x) {
 // ---------------------------------------------------------------------
 const TUTORIAL = [
   { at: 120,  text: ['Die Katze rennt von ganz allein.', 'Gelb = 1, Blau = 3, Regenbogen = 5 Punkte!'] },
-  { at: 388,  wait: 'jump', text: ['Ein Igel! Spring drueber:  LEERTASTE  oder  JUMP', 'GEDRUECKT HALTEN = hoch: alle Fische im BOGEN = Bonus!'] },
-  { at: 597,  wait: 'slide', text: ['Ein Huhn! Rutsch drunter durch:', 'PFEIL RUNTER  oder  SLIDE  (gedrueckt halten)'] },
+  { at: 388,  wait: 'jump', text: ['Ein Igel! Spring drüber:  LEERTASTE  oder  JUMP', 'GEDRÜCKT HALTEN = hoch: alle Fische im BOGEN = Bonus!'] },
+  { at: 597,  wait: 'slide', text: ['Ein Huhn! Rutsch drunter durch:', 'PFEIL RUNTER  oder  SLIDE  (gedrückt halten)'] },
   { at: 650,  text: ['Unter Tieren durchsliden gibt einen TURBO!', 'So rennst du auch am Boden Viki davon.'] },
   { at: 784,  wait: 'jump', text: ['Spring von oben auf die Kuh = STAMPFEN!', 'Kuh, Huhn und Vogel: ja.  Igel: Aua, stachelig!'] },
-  { at: 880,  text: ['Auf die Wolken kommst du nur von HOHEN STELLEN.', 'Lauf auf den Huegel ...'] },
+  { at: 880,  text: ['Auf die Wolken kommst du nur von HOHEN STELLEN.', 'Lauf auf den Hügel ...'] },
   { at: 985,  wait: 'jump', text: ['... und oben DOPPELSPRUNG!', 'Erst springen ...'] },
   { at: 1010, wait: 'jump', air: true, text: ['... und in der Luft nochmal JUMP!'] },
-  { at: 1130, text: ['COMBO: Hol alle 3 Sek. ein Staebchen (Balken unten Mitte),', 'dann steigt der Multiplikator: x2, x3 ... bis x5!'] },
-  { at: 1468, wait: 'jumpslide', text: ['Ein Vogel! Reinlaufen tut weh.', 'Draufspringen, drueber springen oder drunter sliden!'] },
-  { at: 2030, text: ['Am Ende der Wolke faellst du wieder runter.'] },
-  { at: 2200, wait: 'any', dog: true, text: ['Das ist Viki! Ein Biss kostet 1 Leben.', 'Oben fliegt sie dir mit Fluegeln nach.', '(weiter: JUMP)'] },
-  { at: 2230, wait: 'slide', text: ['TURBO haengt Viki ab: auf Regenbogen-WOLKEN, beim', 'Durchsliden unter Tieren - und mit SLIDE, wenn der BALKEN', 'im Slide-Knopf bunt (voll) ist. Probier es: SLIDE!'] },
+  { at: 1130, text: ['COMBO: Hol alle 3 Sek. ein Stäbchen (Balken unten Mitte),', 'dann steigt der Multiplikator: x2, x3 ... bis x5!'] },
+  { at: 1468, wait: 'jumpslide', text: ['Ein Vogel! Reinlaufen tut weh.', 'Draufspringen, drüber springen oder drunter sliden!'] },
+  { at: 2030, text: ['Am Ende der Wolke fällst du wieder runter.'] },
+  { at: 2200, wait: 'any', dog: true, text: ['Das ist Viki! Ein Biss kostet 1 Leben.', 'Oben fliegt sie dir mit Flügeln nach.', '(weiter: JUMP)'] },
+  { at: 2230, wait: 'slide', text: ['TURBO hängt Viki ab: auf Regenbogen-WOLKEN, beim', 'Durchsliden unter Tieren - und mit SLIDE, wenn der', 'SLIDE-BALKEN unten bunt (voll) ist. Probier es: SLIDE!'] },
   { at: 2380, chaser: true, text: ['Achtung: ein fremder Hund kommt von rechts!', 'Spring von OBEN drauf ...'] },
   { at: 2380, near: 56, wait: 'jump', text: ['... dann fliegt er zu VIKI und lenkt sie ab.', 'So gewinnst du Abstand!'] },
-  { at: 2630, wait: 'jump', hedge: true, text: ['Eine HECKE! Spring oben drauf: ein SCHMETTERLING', 'fliegt mit und faengt einen Treffer fuer dich ab!'] },
+  { at: 2630, wait: 'jump', hedge: true, text: ['Eine HECKE! Spring oben drauf: ein SCHMETTERLING', 'fliegt mit und fängt einen Treffer für dich ab!'] },
   { at: 2760, text: ['SKIBBIDIBOOP! Die leuchtende Katze gibt 7 Sek.', 'TURBO + unbesiegbar, Tiere fliegen weg. Schnapp sie!'] },
-  { at: 3270, text: ['MAGNET! 10 Sek. lang fliegen dir alle Fische', 'in der Naehe zu - auch die ganz oben!'] },
+  { at: 3270, text: ['MAGNET! 10 Sek. lang fliegen dir alle Fische', 'in der Nähe zu - auch die ganz oben!'] },
   { at: 3600, text: ['BUCHSTABEN ergeben Katzennamen. Name komplett =', 'Katze im Shop kaufen!'] },
-  { at: 4058, wait: 'jump', text: ['Ein grosser STEIN! Er tut nicht weh, aber du bleibst', 'haengen und Viki holt auf. Spring drueber!'] },
-  { at: 4170, text: ['Kleine ABGRUENDE kannst du ueberspringen.', 'Der hier ist zu breit: lass dich reinfallen!'] },
-  { at: 4590, text: ['Ein HERZ gibt dir 1 Leben zurueck.', 'Einfach einsammeln!'] },
+  { at: 4058, wait: 'jump', text: ['Ein grosser STEIN! Er tut nicht weh, aber du bleibst', 'hängen und Viki holt auf. Spring drüber!'] },
+  { at: 4170, text: ['Kleine ABGRÜNDE kannst du überspringen.', 'Der hier ist zu breit: lass dich reinfallen!'] },
+  { at: 4590, text: ['Ein HERZ gibt dir 1 Leben zurück.', 'Einfach einsammeln!'] },
   { at: 4800, y: 66, text: ['Im Spiel zeigt diese FAHNE deinen REKORD.', 'Lauf dran vorbei = NEUER REKORD!'] },
   // ab hier zum Ausprobieren: der Ebenen-Modus (siehe TUTORIAL_EBENEN)
-  { at: 5000, text: ['Im EBENEN-MODUS (vor dem Start waehlbar) geht es hoch', 'hinaus! Sammle 3 TRAMPOLIN-SYMBOLE: drueberlaufen!'] },
+  { at: 5000, text: ['Im EBENEN-MODUS (vor dem Start wählbar) geht es hoch', 'hinaus! Sammle 3 TRAMPOLIN-SYMBOLE: drüberlaufen!'] },
   { at: 5310, tramp: true, text: ['3 Symbole = TRAMPOLIN! Lauf einfach hinein,', 'dann fliegst du hinauf auf die WOLKENEBENE!'] },
   { on: 'oben', text: ['Oben gibt es 3 EBENEN: Wolken, hohe Wolken und ganz', 'oben die REGENBOGENEBENE. Je 3 Symbole = Trampolin!'] },
-  { on: 'para', text: ['Runtergefallen? Der FALLSCHIRM bringt dich wieder', 'auf den Boden.  JUMP = vor,  SLIDE = zurueck'] },
+  { on: 'para', text: ['Runtergefallen? Der FALLSCHIRM bringt dich wieder', 'auf den Boden.  JUMP = vor,  SLIDE = zurück'] },
   { on: 'unten', wait: 'any', end: true, text: ['Super, du kannst jetzt alles! Mit Punkten wird', 'deine Katze STUBENTIGER und dann BOSSCAT!', 'Ab ins Endlos-Spiel!  (weiter: JUMP)'] },
 ];
 // Tutorial-Ende zum Ausprobieren: ab at gilt der Ebenen-Modus. drops = Trampolin-Symbole am Boden,
@@ -896,13 +905,13 @@ const TUTORIAL_EBENEN = { at: 5000, drops: [5100, 5200, 5300], sky: 520 };
 // Übungs-Höhle im Tutorial (hinter dem breiten Abgrund): die Hindernisse kommen einzeln,
 // jedes mit Erklärung. near = so nah vor der Katze (Pixel) hält das Spiel an, bis die Taste kommt.
 const TUTORIAL_CAVE = {
-  intro: ['Reingefallen? Kein Problem: die HOEHLE!', 'Weich allem aus, dann geht es oben weiter.'],
+  intro: ['Reingefallen? Kein Problem: die HÖHLE!', 'Weich allem aus, dann geht es oben weiter.'],
   done:  ['Geschafft! Das Regenbogenlicht bringt dich', 'hinter den Abgrund. Weiter geht es!'],
   steps: [
-    { kind: 'dog', low: false, near: 46, wait: 'slide', text: ['Ein Hund auf Kopfhoehe:', 'drunter durch SLIDEN!'] },
-    { kind: 'dog', low: true,  near: 52, wait: 'jump',  text: ['Ein Tiefflieger ganz unten:', 'drueber SPRINGEN!'] },
-    { kind: 'spike', w: 12,    near: 30, wait: 'jump',  text: ['STACHELN! Drauftreten kostet ein Leben.', 'Drueber SPRINGEN!'] },
-    { kind: 'stone',           near: 36, wait: 'jump',  text: ['Ein STEIN schiebt dich nach hinten.', 'Drueber oder drauf SPRINGEN!'] },
+    { kind: 'dog', low: false, near: 46, wait: 'slide', text: ['Ein Hund auf Kopfhöhe:', 'drunter durch SLIDEN!'] },
+    { kind: 'dog', low: true,  near: 52, wait: 'jump',  text: ['Ein Tiefflieger ganz unten:', 'drüber SPRINGEN!'] },
+    { kind: 'spike', w: 12,    near: 30, wait: 'jump',  text: ['STACHELN! Drauftreten kostet ein Leben.', 'Drüber SPRINGEN!'] },
+    { kind: 'stone',           near: 36, wait: 'jump',  text: ['Ein STEIN schiebt dich nach hinten.', 'Drüber oder drauf SPRINGEN!'] },
   ],
 };
 const TUTORIAL_RECORD = 496; // Übungs-Rekord-Fahne im Tutorial (in Metern, steht bei x = 4980)
@@ -1133,6 +1142,9 @@ function fit() {
   SAFE_R = Math.ceil(Math.max(0, (parseFloat(cs.paddingRight) || 0) - gap) / s);
   if (window.JRK_SAFE) [SAFE_L, SAFE_R] = window.JRK_SAFE; // (Tests)
 }
+// Anzeige oben links: darf näher an den Rand als SAFE_L - das Kamera-Loch sitzt in der Mitte der
+// Seite, oben ist nur die Ecke abgerundet
+const hudL = () => Math.min(SAFE_L, 12);
 addEventListener('resize', fit);
 fit();
 try { cvs.focus({ preventScroll: true }); } catch (e) {}
@@ -1325,8 +1337,9 @@ function ellip(cx, cy, rx, ry, c) {
 }
 function overlap(a, b) { return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y; }
 
-// '&' ist breiter als die anderen Zeichen: es belegt zwei Plätze ('&' + Platzhalter '~')
-function norm(s) { return String(s).toUpperCase().replace(/Ä/g, 'AE').replace(/Ö/g, 'OE').replace(/Ü/g, 'UE').replace(/&/g, '&~'); }
+// '&' ist breiter als die anderen Zeichen: es belegt zwei Plätze ('&' + Platzhalter '~').
+// Ä, Ö, Ü haben eigene Zeichen (siehe FONT); ß wird von toUpperCase() zu SS
+function norm(s) { return String(s).toUpperCase().replace(/&/g, '&~'); }
 const ampCache = {};
 function ampGlyph(c) {
   if (!ampCache[c]) ampCache[c] = sprite(['.##..', '#..#.', '.##..', '#..##', '.###.'], { '#': c });
@@ -1340,7 +1353,7 @@ function glyph(ch, c) {
   if (!glyphCache[key]) {
     const gl = FONT[ch] || FONT['?'];
     const rows = [];
-    for (let r = 0; r < 5; r++) { let s = ''; for (let b = 0; b < 3; b++) s += (+gl[r] & (4 >> b)) ? '#' : '.'; rows.push(s); }
+    for (let r = 0; r < gl.length; r++) { let s = ''; for (let b = 0; b < 3; b++) s += (+gl[r] & (4 >> b)) ? '#' : '.'; rows.push(s); }
     glyphCache[key] = sprite(rows, { '#': c });
   }
   return glyphCache[key];
@@ -1349,7 +1362,8 @@ function glyphs(s, x, y, c, sc) {
   for (let i = 0; i < s.length; i++) {
     if (s[i] === ' ' || s[i] === '~') continue;
     if (s[i] === '&') { ctx.drawImage(ampGlyph(c), x + i * 4 * sc, y, 5 * sc, 5 * sc); continue; }
-    ctx.drawImage(glyph(s[i], c), x + i * 4 * sc, y, 3 * sc, 5 * sc);
+    const g = glyph(s[i], c), up = g.lh - 5; // Umlaute: die Punkte stehen über der Zeile
+    ctx.drawImage(g, x + i * 4 * sc, y - up * sc, 3 * sc, g.lh * sc);
   }
 }
 function text(s, x, y, c = '#fff', sc = 1, align = 'left', shadow = null) {
@@ -1646,20 +1660,20 @@ function drawSkyBow(a, yoff = 0) {
 // Regenschauer vor der Landschaft, hinter dem Spiel (k = Stärke 0..1). kind: Regen, Schnee
 // (Mitternacht), warmer Niesel (Tropen) oder bunter Glitzer (Regenbogenland). Dünn und blass,
 // damit Fische und Gegner gut zu sehen bleiben
-function drawRain(kind, k, t, cam) {
+function drawRain(kind, k, t, cam, hgt = PLAY_H) {
   if (k <= 0.01) return;
   const a = Math.min(1, k * 1.5), wrap = (v, m) => ((v % m) + m) % m;
   if (kind === 'schnee') {
     ctx.globalAlpha = 0.9 * a;
     for (let i = 0, n = Math.round(110 * k); i < n; i++) {
       const x = wrap(i * 89 + Math.sin(t * 1.3 + i) * 8 - cam * 0.3, W + 10) - 5;
-      const y = wrap(i * 53 + t * (16 + (i % 5) * 5), PLAY_H + 10) - 5;
+      const y = wrap(i * 53 + t * (16 + (i % 5) * 5), hgt + 10) - 5;
       const s = i % 3 ? 1 : 2;
       R(x, y, s, s, '#ffffff');
     }
   } else if (kind === 'glitzer') {
     for (let i = 0, n = Math.round(110 * k); i < n; i++) {
-      const x = wrap(i * 67 - t * 18 - cam * 0.4, W + 20) - 10, y = wrap(i * 131 + t * (34 + (i % 4) * 6), PLAY_H + 20) - 10;
+      const x = wrap(i * 67 - t * 18 - cam * 0.4, W + 20) - 10, y = wrap(i * 131 + t * (34 + (i % 4) * 6), hgt + 20) - 10;
       const tw = 0.5 + 0.5 * Math.sin(t * 6 + i * 1.7), c = RAINBOW[i % 6];
       ctx.globalAlpha = a * (0.45 + 0.55 * tw);
       R(x, y, 1, 1, '#ffffff');                                                   // Glitzerstern: weiße Mitte
@@ -1670,7 +1684,7 @@ function drawRain(kind, k, t, cam) {
     ctx.globalAlpha = (warm ? 0.75 : 0.5) * a;
     for (let i = 0, n = Math.round((warm ? 110 : 130) * k); i < n; i++) {
       const x = wrap(i * 67 - t * (warm ? 30 : 60) - cam * 0.6, W + 20) - 10;
-      const y = wrap(i * 131 + t * fall * (0.85 + (i % 4) * 0.08), PLAY_H + 20) - 10;
+      const y = wrap(i * 131 + t * fall * (0.85 + (i % 4) * 0.08), hgt + 20) - 10;
       const c = warm ? '#ffffff' : '#e6efff';
       R(x, y, 1, len / 2, c); R(x - 1, y + len / 2, 1, len / 2, c);               // leicht schräg (Wind)
     }
@@ -1790,10 +1804,11 @@ function buildCaveGfx() {
     if (k.top) cStalactite(x + k.x, 0, 16, 44, '#120a24');
   }));
   // Boden mit kleinen Kristallsplittern
-  G.floor = caveStrip(GROUND - 6, PLAY_H - GROUND + 6, () => {
-    cR(0, GROUND, CAVE_P, PLAY_H - GROUND, '#1d1330'); cR(0, GROUND, CAVE_P, 1, '#7a56b8'); cR(0, GROUND + 1, CAVE_P, 1, '#3a2862');
+  G.floor = caveStrip(GROUND - 6, H - GROUND + 6, () => { // (bis ganz unten: keine Knopfleiste mehr)
+    cR(0, GROUND, CAVE_P, H - GROUND, '#1d1330'); cR(0, GROUND, CAVE_P, 1, '#7a56b8'); cR(0, GROUND + 1, CAVE_P, 1, '#3a2862');
     cTiles(32, (x, i) => {
       cR(x + chash(i, 14) * 24, GROUND + 5 + chash(i, 15) * 12, 3, 1, '#2c1f46');
+      cR(x + chash(i, 18) * 24, PLAY_H + 4 + chash(i, 19) * 20, 3, 1, '#2c1f46');
       if (chash(i, 16) < 0.4) {
         const xx = x + chash(i, 17) * 24, col = RAINBOW[i % 6], cl = cmix(col, '#ffffff', 0.4);
         cShard(xx, GROUND, 2, 4, 0.2, -1, cl, col); cShard(xx + 2, GROUND, 1.5, 2.5, 0.5, -1, cl, col);
@@ -2178,37 +2193,42 @@ function drawCeiling(cam, t, B, a, glow) {
 // Hintergrund eines Bioms (bi = Index in BIOMES)
 // camY < 0 = Kamera schaut nach oben (Wolkenhimmel): Himmel, Sonne und Deko-Wolken
 // bleiben stehen, Regenbogen/Hügel/Palmen wandern weniger weit nach unten als der Boden.
-function drawBG(cam, t, bottom = PLAY_H, bi = 0, tw = null, camY = 0) {
+// up = so viele Pixel reicht der Bildschirm über y = 0 hinaus (im Spiel VDY): Himmel, Sonne,
+// Deko-Wolken, Wolkendecke und Regen hängen am oberen Bildschirmrand.
+function drawBG(cam, t, bottom = PLAY_H, bi = 0, tw = null, camY = 0, up = 0) {
   if (MX) { // Menü (BASE_W breit in der Mitte): der Hintergrund füllt trotzdem die ganze Breite
     const m = MX; MX = 0; W = VW; ctx.save(); ctx.translate(-m, 0);
-    try { drawBG(cam - m, t, bottom, bi, tw, camY); } finally { ctx.restore(); W = BASE_W; MX = m; }
+    try { drawBG(cam - m, t, bottom, bi, tw, camY, up); } finally { ctx.restore(); W = BASE_W; MX = m; }
     return;
   }
   const B = BIOMES[bi];
-  ctx.drawImage(SKIES[bi], 0, 0, W, PLAY_H);
+  ctx.drawImage(SKIES[bi], 0, -up, W, PLAY_H + up);
   if (B.stars) for (let i = 0; i < 46; i++) {
-    const sx = (i * 97 + 13) % W, sy = (i * 53 + 7) % 120;
+    const sx = (i * 97 + 13) % W, sy = (i * 53 + 7) % (120 + up) - up;
     if ((Math.floor(t * 2) + i) % 7) R(sx, sy, i % 5 ? 0.5 : 1, i % 5 ? 0.5 : 1, '#ffffff');
   }
-  if (B.sun === 'moon') drawMoon(W - 60, 34);
+  if (B.sun === 'moon') drawMoon(W - 60, 34 - up);
   else if (B.sun === 'sunset') {
     ctx.fillStyle = '#ff7a3a'; disc(W - 90, 132, 24);
     ctx.fillStyle = '#ffb05a'; disc(W - 90, 132, 18);
-  } else drawSun(30, 30, t);
+  } else drawSun(30, 30 - up, t);
   // Deko-Wolken ganz oben, blass (damit man sie nicht mit echten Wolken verwechselt)
   ctx.globalAlpha = B.stars ? 0.2 : 0.4;
   for (let i = 0; i < 5; i++) {
     const span = W + 120, px = ((i * 113 - cam * 0.1) % span + span) % span - 60;
-    drawDecoCloud(px, 6 + (i * 13) % 28, 22 + (i * 17) % 24);
+    drawDecoCloud(px, 6 + (i * 13) % 28 - up, 22 + (i * 17) % 24);
   }
   ctx.globalAlpha = 1;
   // Regenschauer: Himmel etwas dunkler, danach ein großer Regenbogen (siehe Play.updateWeather)
   const wx = tw && tw.wx, rk = wx ? wx.k : 0;
-  if (rk > 0.01) { ctx.globalAlpha = rk * (B.stars ? 0.3 : B.rainbows ? 0.15 : 0.3); R(0, 0, W, PLAY_H, B.stars ? '#05051a' : '#56647e'); ctx.globalAlpha = 1; }
+  if (rk > 0.01) { ctx.globalAlpha = rk * (B.stars ? 0.3 : B.rainbows ? 0.15 : 0.3); R(0, -up, W, PLAY_H + up, B.stars ? '#05051a' : '#56647e'); ctx.globalAlpha = 1; }
   if (wx && wx.bow > 0.01) drawSkyBow(wx.bow * (B.stars ? 0.6 : 1), -Math.round(camY * 0.3));
   if (B.meadow) drawFlock(cam, t);
   // Ebenen-Modus unten: die Wolkenwelt schaut herein (verschwindet, wenn die Kamera nach oben schaut)
-  if (tw && tw.ceil > 0.01) { const a = tw.ceil * Math.max(0, Math.min(1, 1 + camY / 90)); if (a > 0.01) drawCeiling(cam, t, B, a, tw.ceilGlow || 0); }
+  if (tw && tw.ceil > 0.01) {
+    const a = tw.ceil * Math.max(0, Math.min(1, 1 + camY / 90));
+    if (a > 0.01) { ctx.save(); ctx.translate(0, -up); drawCeiling(cam, t, B, a, tw.ceilGlow || 0); ctx.restore(); }
+  }
   ctx.save();
   let shifted = 0;
   const depth = k => { const y = -Math.round(camY * k); ctx.translate(0, y - shifted); shifted = y; };
@@ -2241,7 +2261,11 @@ function drawBG(cam, t, bottom = PLAY_H, bi = 0, tw = null, camY = 0) {
   if (B.meadow) drawButterflies(cam, t);
   ctx.restore();
   ctx.globalAlpha = 1;
-  if (rk > 0.01) drawRain(B.stars ? 'schnee' : B.palms ? 'niesel' : B.rainbows ? 'glitzer' : 'regen', rk, t, cam);
+  if (rk > 0.01) {
+    ctx.save(); ctx.translate(0, -up);
+    drawRain(B.stars ? 'schnee' : B.palms ? 'niesel' : B.rainbows ? 'glitzer' : 'regen', rk, t, cam, PLAY_H + up);
+    ctx.restore();
+  }
 }
 
 // Palme: gebogener Stamm + Wedel
@@ -2409,7 +2433,8 @@ function extendWorld(w, upto) {
     // Vögel auf Kopfhöhe – später immer mehr (nicht auf Regenbogen-Bögen).
     // Im Wolkenhimmel deutlich weniger je Wolke (es gibt ja 3x so viele Wolken)
     // und nie vorne auf der Wolke, wo man landet
-    const birds = D.birds * (layer >= 0 ? (ebenen ? 0.5 : 0.3) : 1); // (Ebenen-Modus oben: nur eine Reihe)
+    // (Ebenen-Modus oben: nur eine Reihe; auf der obersten Ebene mehr Vögel, siehe SKY_LEVELS)
+    const birds = sk ? Math.max(sk.birdMin || 0, D.birds * sk.birds) : D.birds * (layer >= 0 ? 0.3 : 1);
     if (!rain && !w.tut && cw >= 56 && rnd() < birds) { // (im Tutorial keine Vögel oben)
       const bi = w.biome ?? biomeOf(D.stage); // Vogelfarbe passend zum Biom
       const bf = layer >= 0 ? 0.55 + rnd() * 0.3 : 0.35 + rnd() * 0.4;
@@ -2434,13 +2459,14 @@ function extendWorld(w, upto) {
     // 1..3, setzt das Spiel; das Trampolin legt fest, wo sie anfangen). Eine einzige Reihe, aber auf
     // verschiedenen Stufen: von einer Wolke zur nächsten geht es höchstens eine Stufe hinauf oder hinunter
     if (ebenen && w.floor >= 1) {
-      const L = w.layers[0], li = w.floor - 1, y0 = SKY_LEVELS[li].y;
+      const L = w.layers[0], li = w.floor - 1, y0 = SKY_LEVELS[li].y, row = SKY_LEVELS[li].row || SKY_ROW;
       L.cx = Math.max(L.cx, (w.focusX || 0) - 120); L.lv = L.lv || 0;
       while (L.cx < upto + 300 && !(w.skyEnd && L.cx >= w.skyEnd)) { // (Tutorial: nur eine kurze Reihe)
         const D = difficultyFor(L.cx, w.d), r = rnd(), lv = L.lv;
-        L.lv = r < SKY_ROW.up && lv < SKY_ROW.y.length - 1 ? lv + 1 : lv > 0 && r > 1 - SKY_ROW.down ? lv - 1 : lv;
-        if (L.lv > lv) L.cx -= SKY_ROW.upGap; // (vor einer höheren Wolke ist die Lücke kürzer)
-        L.cx += makeCloud(L.cx, y0 + SKY_ROW.y[L.lv] + ri(-3, 3), li) + ri(CLOUD_GAP_WOLKEN[0], Math.round(D.gapMax) + CLOUD_GAP_WOLKEN[1]);
+        L.lv = r < row.up && lv < row.y.length - 1 ? lv + 1 : lv > 0 && r > 1 - row.down ? lv - 1 : lv;
+        if (L.lv > lv) L.cx -= row.upGap; // (vor einer höheren Wolke ist die Lücke kürzer,
+        if (L.lv < lv) L.cx += row.downGap || 0; // vor einer tieferen länger)
+        L.cx += makeCloud(L.cx, y0 + row.y[L.lv] + ri(-3, 3), li) + ri(CLOUD_GAP_WOLKEN[0], Math.round(D.gapMax) + CLOUD_GAP_WOLKEN[1]);
       }
     }
     // EBENEN-MODUS, am Boden: hoch schwebende Gras-Plattformen (nur mit dem Doppelsprung
@@ -2883,16 +2909,15 @@ const inp = { held: {}, pressed: {} };
 function press(id) { if (!inp.held[id]) inp.pressed[id] = true; inp.held[id] = true; }
 function release(id) { inp.held[id] = false; }
 
-// Nur noch 2 Buttons: links Sliden, rechts Springen (2x = Doppelsprung)
-// Steuerknöpfe unten links/rechts und Pause oben rechts, jeweils am Bildschirmrand (W = sichtbare Breite)
-const ctrlBoxes = () => [
-  { id: 'slide', x: 4 + SAFE_L, w: 112, col: 'blue' },
-  { id: 'jump', x: W - 116 - SAFE_R, w: 112, col: 'pink' },
-];
+// Steuerung ohne Knöpfe: irgendwo links tippen = Sliden, rechts = Springen (2x = Doppelsprung).
+// Darum gibt es unten keine Knopfleiste mehr: die Spielwelt rutscht um VDY nach unten und füllt
+// den ganzen Bildschirm - oben sieht man dafür VDY Pixel mehr. Pause oben rechts am Rand.
+const VDY = H - PLAY_H;
+const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const pauseBtn = () => ({ x: VW - 18 - SAFE_R, y: 3, w: 15, h: 14 });
 
 // Überschrift beim Verlieren, je nach Ursache
-const loseTitle = by => by === 'abgrund' ? 'Abgestuerzt!' : (by === 'viki' || by === 'hund') ? 'Erwischt!' : 'Autsch!';
+const loseTitle = by => by === 'abgrund' ? 'Abgestürzt!' : (by === 'viki' || by === 'hund') ? 'Erwischt!' : 'Autsch!';
 
 // ---------------------------------------------------------------------
 // SPIEL
@@ -3076,7 +3101,7 @@ const Play = {
     if (this.recordM > 0 && !this.recordBeat && this.run.meters > this.recordM) {
       this.recordBeat = true; Sound.star();
       this.popup = { text: 'Neuer Rekord!', t: 2.2 };
-      const fx = this.recordFlagX(), top = (this.camY || 0) + 40;
+      const fx = this.recordFlagX(), top = (this.camY || 0) + 40 - VDY;
       this.puff(fx + 10, top, 36, RAINBOW, 110, 1.4, 90);
       this.puff(p.x + 10, p.y - 12, 20, ['#ffe23d', '#ffffff', '#ff4fa3'], 90, 1.0, 90);
     }
@@ -3408,7 +3433,7 @@ const Play = {
     if (catUp && !d.fly && !d.off) {
       d.fly = true; Sound.flap();
       this.puff(d.x + 10, d.y - 10, 10, ['#ffffff', '#cfe3ff'], 50, 0.5, 20);
-      if (!d.warned) { d.warned = true; this.popup = { text: 'Viki hat Fluegel!', t: 1.6 }; }
+      if (!d.warned) { d.warned = true; this.popup = { text: 'Viki hat Flügel!', t: 1.6 }; }
     }
     if (!catUp && d.fly && (eb || (p.onGround && p.surf === 'ground'))) {
       d.fly = false;
@@ -3518,7 +3543,7 @@ const Play = {
           // von oben draufgesprungen: Katze federt ab. Ist Viki schon im Bild, fliegt der Hund zu ihr
           // und lenkt sie ab - sonst fliegt er einfach davon
           const vsx = d.x - (p.x - 100 - OX), vsy = d.y - (this.camY || 0);
-          if (!d.off && vsx > -16 && vsy > 4 && vsy - 12 < PLAY_H) c.toViki = { t: 0, x0: c.x, y0: c.y, dur: Math.max(0.5, Math.min(1.1, (c.x - d.x) / 320)) };
+          if (!d.off && vsx > -16 && vsy > 4 - VDY && vsy - 12 < PLAY_H) c.toViki = { t: 0, x0: c.x, y0: c.y, dur: Math.max(0.5, Math.min(1.1, (c.x - d.x) / 320)) };
           else c.fly = { vx: 120, vy: -220 };
           c.rot = 0; Sound.boing(); Sound.miau();
           p.vy = Hd.jump ? -C.jump * 1.1 : -240; p.onGround = false; p.dj = false; p.jt = 0; p.para = false;
@@ -3703,13 +3728,12 @@ const Play = {
     this.clearClouds(from, tr.x1 - 60, tr.x1 + 210);
     tr.land = { x: tr.x1 - 40, y: tr.y1, w: 170, rain: false, att: [], layer: from };
     w.clouds.push(tr.land); w.clouds.sort((a, b) => a.x - b.x);
-    // Fische auf der Flugbahn (so gute wie auf der Ebene oben), nicht dicht an den Sachen
+    // Fische auf der Flugbahn (blaue wie auf der Ebene oben - Regenbogenfische gibt es erst dort), nicht dicht an den Sachen
     const busy = (fx, fy) => w.items.concat(w.gifts).some(o => !o.taken && Math.abs(o.x - fx) < 20 && Math.abs(o.y - fy) < 18);
     for (let i = 1; i <= TRAMP.fish; i++) {
       const q = this.trampPath(tr, x, i / (TRAMP.fish + 1));
       if (busy(q.x, q.y - 6)) continue;
-      const f = { x: Math.round(q.x), y: Math.round(q.y - 6), gold: Math.random() < to.gold, tramp: true };
-      f.blue = !f.gold && Math.random() < to.blue;
+      const f = { x: Math.round(q.x), y: Math.round(q.y - 6), gold: false, tramp: true, blue: Math.random() < to.blue };
       tr.fish.push(f); w.fish.push(f);
     }
     w.fish.sort((a, b) => a.x - b.x);
@@ -3925,7 +3949,7 @@ const Play = {
       cx: CAVE.catX, // Katze auf dem Bildschirm (ein Stein kann sie nach links schieben)
       y: GROUND - 90, vy: 0, onG: false, dj: 0, jt: 0, slideT: 0, sliding: false, floatT: -1, t: 0, s: 0 };
     this.state = 'cave'; this.st = 0; this.shake = 0.3; this.chasers = [];
-    this.popup = { text: 'Abgrund-Hoehle!', t: 1.8 };
+    this.popup = { text: 'Abgrund-Höhle!', t: 1.8 };
     if (this.tut) { // Tutorial: feste Übungs-Höhle, ein Hindernis nach dem anderen (TUTORIAL_CAVE)
       const c = this.cave;
       c.plan = []; c.script = TUTORIAL_CAVE.steps.map(s => Object.assign({}, s)); c.next = 2.2;
@@ -4127,7 +4151,7 @@ const Play = {
     // dunkle Ränder
     for (let i = 0; i < 8; i++) {
       ctx.globalAlpha = (1 - i / 8) * 0.3;
-      R(i * 3, 0, 3, PLAY_H, '#000000'); R(W - (i + 1) * 3, 0, 3, PLAY_H, '#000000'); R(0, i * 2.5, W, 2.5, '#000000');
+      R(i * 3, 0, 3, H, '#000000'); R(W - (i + 1) * 3, 0, 3, H, '#000000'); R(0, i * 2.5, W, 2.5, '#000000');
     }
     ctx.globalAlpha = 1;
   },
@@ -4200,7 +4224,8 @@ const Play = {
     // am Fallschirm: die Katze oben im Bild, damit man sieht, wo sie landet
     if (p.para) target = Math.min(0, p.y - 70);
     this.camY += (target - this.camY) * Math.min(1, dt * (this.flight ? 5 : 3));
-    this.camY = Math.min(0, Math.max(p.y - (PLAY_H - 14), Math.min(p.y - (this.flight ? 72 : 44), this.camY)));
+    // (unten 14 Pixel Rand; oben mindestens 44 bzw. 72 Pixel bis zum Bildschirmrand, der liegt VDY höher)
+    this.camY = Math.min(0, Math.max(p.y - (PLAY_H - 14), Math.min(p.y - (this.flight ? 72 : 44) + VDY, this.camY)));
   },
 
   finish() { go('result', Object.assign({ loseBy: this.loseBy, cat: this.p.C.name, catId: this.p.C.id, diff: this.D.id, god: this.god }, this.run)); },
@@ -4212,24 +4237,25 @@ const Play = {
     const cam = Math.round(p.x - 100 - OX), camY = Math.round(this.camY || 0); // (breiter Bildschirm: Katze um OX weiter rechts)
     ctx.save();
     if (this.shake > 0) ctx.translate(Math.round((Math.random() - 0.5) * 4), Math.round((Math.random() - 0.5) * 4));
+    ctx.translate(0, VDY); // ganzer Bildschirm: unten ist die Welt, oben VDY Pixel mehr Himmel (bis y = -VDY)
 
     // Landschaft; beim Biom-Wechsel sanft überblenden
     if (this.biomeFade > 0) {
-      drawBG(cam, t, PLAY_H, this.biomePrev, this.lv, camY);
+      drawBG(cam, t, PLAY_H, this.biomePrev, this.lv, camY, VDY);
       ctx.globalAlpha = 1 - this.biomeFade / 2;
-      drawBG(cam, t, PLAY_H, this.biome, this.lv, camY);
+      drawBG(cam, t, PLAY_H, this.biome, this.lv, camY, VDY);
       ctx.globalAlpha = 1;
-    } else drawBG(cam, t, PLAY_H, this.biome, this.lv, camY);
+    } else drawBG(cam, t, PLAY_H, this.biome, this.lv, camY, VDY);
     // Ebenen-Modus: je höher, desto dunkler der Himmel - oben in den Wolken funkeln Sterne. Auf der
     // Regenbogenebene schimmert der Himmel rosa und die Sterne funkeln bunt
     if (this.lv.level === 'ebenen') {
       const alt = -camY / 232 - 0.4, pink = Math.max(0, Math.min(1, (alt - 1.9) / 0.5));
       if (alt > 0) {
-        ctx.globalAlpha = Math.min(0.55, alt * 0.14); R(0, 0, W, PLAY_H, '#1b1458');
-        if (pink > 0) { ctx.globalAlpha = 0.2 * pink; R(0, 0, W, PLAY_H, '#ff5ca8'); }
+        ctx.globalAlpha = Math.min(0.55, alt * 0.14); R(0, -VDY, W, H, '#1b1458');
+        if (pink > 0) { ctx.globalAlpha = 0.2 * pink; R(0, -VDY, W, H, '#ff5ca8'); }
         ctx.globalAlpha = Math.min(1, alt * 0.35);
         for (let i = 0; i < 40; i++) {
-          const sx = ((i * 97 + 13 - cam * 0.03) % W + W) % W, sy = (i * 53 + 7) % 170;
+          const sx = ((i * 97 + 13 - cam * 0.03) % W + W) % W, sy = (i * 53 + 7) % (170 + VDY) - VDY;
           if ((Math.floor(t * 2) + i) % 7) R(sx, sy, i % 5 ? 0.5 : 1, i % 5 ? 0.5 : 1, pink > 0.5 && i % 3 === 0 ? RAINBOW[(i + Math.floor(t * 2)) % 6] : '#ffffff');
         }
         ctx.globalAlpha = 1;
@@ -4379,7 +4405,7 @@ const Play = {
     if (p.para && this.state === 'run') {
       const H = inp.held, lean = (H.jump || H.right) ? 3 : (H.slide || H.left) ? -3 : 0;
       drawParachute(Math.round(p.x - cam) + 10, Math.round(p.y) - 20, lean, t);
-      if (this.paraHint > 0) text('JUMP = vor   SLIDE = zurueck', Math.round(p.x - cam) + 10, Math.round(p.y) + 6, '#ffffff', 1, 'center', '#1a0f2e');
+      if (this.paraHint > 0) text('JUMP = vor   SLIDE = zurück', Math.round(p.x - cam) + 10, Math.round(p.y) + 6, '#ffffff', 1, 'center', '#1a0f2e');
     }
     // Schmetterlinge (Begleiter)
     for (const b of this.bflies) drawFlutterBy(b.x - cam, b.y, b.c, Math.floor(b.ph * 7) % 3 !== 0);
@@ -4411,9 +4437,9 @@ const Play = {
   // Anzeigen über dem Spielfeld: HUD, Knöpfe, Texte, Tutorial, Pause (auch in der Höhle)
   drawOverlay() {
     const t = this.t;
-    if (this.flash > 0) R(0, 0, W, PLAY_H, 'rgba(255,255,255,0.7)');
+    if (this.flash > 0) R(0, 0, W, H, 'rgba(255,255,255,0.7)');
     this.drawHUD();
-    this.drawControls();
+    this.drawBottom();
 
     if (this.state === 'ready') {
       if (this.st < 1) text('Bereit?', W / 2, 70, '#ffffff', 4, 'center', '#1a0f2e');
@@ -4435,7 +4461,7 @@ const Play = {
       shifted(OX, () => {
         panel(92, y0, 288, h, '#fff6e0', this.tutWait ? '#ff4fa3' : '#1a0f2e');
         s.text.forEach((ln, i) => text(ln, 236, y0 + 6 + i * 9, '#1a0f2e', 1, 'center'));
-        if (this.tutWait && Math.floor(t * 3) % 2 === 0) text('Jetzt druecken!', 236, y0 + 6 + n * 9 + 2, '#ff4fa3', 1, 'center');
+        if (this.tutWait && Math.floor(t * 3) % 2 === 0) text(isTouch() ? 'Jetzt tippen!' : 'Jetzt drücken!', 236, y0 + 6 + n * 9 + 2, '#ff4fa3', 1, 'center');
       });
     }
 
@@ -4446,7 +4472,7 @@ const Play = {
         text('Pause', BASE_W / 2, 56, '#1a0f2e', 3, 'center');
         button(132, 84, 120, 24, 'Weiter', () => this.setPause(false), { color: 'green' });
         button(132, 114, 120, 24, 'Neustart', () => this.reset(), { color: 'blue' });
-        button(132, 144, 120, 24, 'Menue', () => go('title'), { color: 'pink' });
+        button(132, 144, 120, 24, 'Menü', () => go('title'), { color: 'pink' });
       });
     }
   },
@@ -4457,7 +4483,7 @@ const Play = {
     if (!this.recordM) return;
     const fx = this.recordFlagX(), sx = Math.round(fx - cam);
     if (sx < -80 || sx > W + 4) return;
-    const top = camY + 34;
+    const top = camY + 34 - VDY; // (34 Pixel unter dem oberen Bildschirmrand)
     const inPit = this.lv.noGround || this.lv.pits.some(q => fx > q.x && fx < q.x + q.w);
     const bot = inPit ? camY + PLAY_H : Math.min(groundAt(this.lv, fx), camY + PLAY_H);
     R(sx, top, 1, bot - top, '#ffffff'); R(sx + 1, top, 1, bot - top, '#9a8fc0'); // Stange
@@ -4478,8 +4504,8 @@ const Play = {
     // info = Schwierigkeit/Rekord sichtbar (am Start und bei neuer Stufe kurz), 0..1 zum Ausblenden
     const fade = v => Math.max(0, Math.min(1, v / 0.4));
     const info = this.tut ? 1 : fade(this.infoT);
-    // breiter Bildschirm: links bleibt links (SAFE_L), Buchstaben und Pause rechts, Meter in der Mitte
-    shifted(SAFE_L, () => {
+    // breiter Bildschirm: links bleibt links (hudL), Buchstaben und Pause rechts, Meter in der Mitte
+    shifted(hudL(), () => {
     R(2, 2, 86, 36, 'rgba(26,15,46,0.85)');
     for (let i = 0; i < p.lives; i++) img(i < p.lives - p.dmg ? SPR.herz : SPR.herzLeer, 5 + i * 9, 6);
     const fx = 8 + p.lives * 9;
@@ -4506,7 +4532,7 @@ const Play = {
     });
     if (sub > 0) {
       ctx.globalAlpha = sub;
-      text(tgt ? 'fuer ' + tgt.name.split('-')[0] : 'Bonus', 293, 17, '#bba8e0', 1, 'center');
+      text(tgt ? 'für ' + tgt.name.split('-')[0] : 'Bonus', 293, 17, '#bba8e0', 1, 'center');
       ctx.globalAlpha = 1;
     }
     });
@@ -4527,7 +4553,7 @@ const Play = {
     if (this.god) { panel(150, gy, 84, 11, '#ffe23d'); text('Godmode', 192, gy + 3, '#1a0f2e', 1, 'center'); }
     });
 
-    shifted(SAFE_L, () => {
+    shifted(hudL(), () => {
     // Viki-Abstand: je röter, desto näher
     const gap = Math.max(0, Math.min(1, (p.x - this.dog.x) / 300));
     R(90, 5, 54, 5, '#1a0f2e');
@@ -4580,54 +4606,42 @@ const Play = {
     R(pb.x + 5, 7, 2, 6, '#ffffff'); R(pb.x + 9, 7, 2, 6, '#ffffff');
   },
 
-  drawControls() {
-    const p = this.p;
-    R(0, PLAY_H, W, H - PLAY_H, '#2a1840');
-    const by = 212, bh = 26;
-
-    for (const c of ctrlBoxes()) {
-      const down = !!inp.held[c.id];
-      const pal = BTN[c.col];
-      const y = by + (down ? 1 : 0), h = bh - (down ? 1 : 0);
-      panel(c.x, y, c.w, h, down ? pal[2] : pal[0]);
-      if (!down) R(c.x + 2, y + h - 4, c.w - 4, 2, pal[2]);
-      R(c.x + 2, y + 2, c.w - 4, 1, 'rgba(255,255,255,0.35)');
-      const cx = c.x + c.w / 2;
-      if (c.id === 'jump') text('Jump', cx, y + 8, '#ffffff', 2, 'center', '#1a0f2e');
-      if (c.id === 'slide') {
-        text('Slide', cx, y + 6, '#ffffff', 2, 'center', '#1a0f2e');
-        // Slide-Balken: voll = Sliden gibt Turbo (bunt), leert sich beim Sliden, füllt sich sonst wieder
-        const f = p.slideBar, bx = c.x + 8, bw = c.w - 16, bY = y + h - 8, full = f >= 1;
-        R(bx - 1, bY - 1, bw + 2, 5, '#1a0f2e');
-        if (full || p.slideArm) {
-          const fw = bw * f;
-          for (let x = 0; x < fw; x += 3) R(bx + x, bY, Math.min(3, fw - x), 3, RAINBOW[(Math.floor((x - this.t * 40) / 6) % 6 + 6) % 6]);
-          if (full && Math.floor(this.t * 3) % 2) R(bx, bY, bw, 1, 'rgba(255,255,255,0.6)');
-        } else R(bx, bY, bw * f, 3, '#9fdcff');
-      }
-    }
-    // Tutorial: den passenden Button blinkend umranden
-    if (this.tutWait && Math.floor(this.t * 4) % 2 === 0) {
-      const ids = { jump: ['jump'], slide: ['slide'], jumpslide: ['jump', 'slide'], any: ['jump'] }[this.tutWait];
-      for (const c of ctrlBoxes()) if (ids.includes(c.id)) {
-        R(c.x - 2, by - 2, c.w + 4, 2, '#ffe23d'); R(c.x - 2, by + bh, c.w + 4, 2, '#ffe23d');
-        R(c.x - 2, by - 2, 2, bh + 4, '#ffe23d'); R(c.x + c.w, by - 2, 2, bh + 4, '#ffe23d');
-      }
-    }
-    text(p.C.name + (this.tut ? '  -  Tutorial' : ''), W / 2, by + 3, '#ffe23d', 1, 'center');
-
-    // Combo: Multiplikator + ablaufender 3-Sekunden-Balken (statt Score, der ist jetzt oben links)
-    const cb = this.combo;
+  // Anzeige unten in der Mitte (statt der Knopfleiste): Slide-Balken und Combo
+  drawBottom() {
+    const p = this.p, t = this.t, cb = this.combo, y = 223;
     shifted(OX, () => {
+    R(64, y, 256, 14, 'rgba(26,15,46,0.85)');
+    // Slide-Balken: voll = Sliden gibt Turbo (bunt), leert sich beim Sliden, füllt sich sonst wieder
+    const f = p.slideBar, full = f >= 1, bx = 92, bw = 60, bY = y + 6;
+    text('Slide', 68, y + 5, full ? '#ffe23d' : '#bba8e0', 1);
+    R(bx - 1, bY - 1, bw + 2, 5, '#3a2a5a');
+    if (full || p.slideArm) {
+      const fw = bw * f;
+      for (let x = 0; x < fw; x += 3) R(bx + x, bY, Math.min(3, fw - x), 3, RAINBOW[(Math.floor((x - t * 40) / 6) % 6 + 6) % 6]);
+      if (full && Math.floor(t * 3) % 2) R(bx, bY, bw, 1, 'rgba(255,255,255,0.6)');
+    } else R(bx, bY, bw * f, 3, '#9fdcff');
+    // Combo: Multiplikator + ablaufender 3-Sekunden-Balken
     const big = cb.pop > 0 && Math.floor(cb.pop * 10) % 2 === 0;
-    if (cb.mult > 1) rainbowText('x' + cb.mult, 139, by + (big ? 11 : 12), big ? 2 : 1.5, this.t);
-    else text('x1', 139, by + 13, cb.left > 0 ? '#bba8e0' : '#5a4a7a', 1.5, 'center');
-    R(152, by + 13, 102, 7, '#1a0f2e');
+    if (cb.mult > 1) rainbowText('x' + cb.mult, 174, y + (big ? 2 : 3), big ? 2 : 1.5, t);
+    else text('x1', 174, y + 4, cb.left > 0 ? '#bba8e0' : '#5a4a7a', 1.5, 'center');
+    R(188, y + 4, 128, 7, '#3a2a5a');
     if (cb.left > 0) {
-      const f = cb.left / p.C.combo;
-      R(153, by + 14, 100 * f, 5, f < 0.33 && Math.floor(this.t * 8) % 2 ? '#ff3b4a' : RAINBOW[Math.min(5, cb.mult)]);
+      const fc = cb.left / p.C.combo;
+      R(189, y + 5, 126 * fc, 5, fc < 0.33 && Math.floor(t * 8) % 2 ? '#ff3b4a' : RAINBOW[Math.min(5, cb.mult)]);
     }
     });
+    // Tutorial: die Bildschirmhälfte, auf die man jetzt tippen soll, leuchtet (links = SLIDE, rechts = JUMP)
+    if (this.tutWait) {
+      const ids = { jump: ['jump'], slide: ['slide'], jumpslide: ['jump', 'slide'], any: ['jump'] }[this.tutWait] || [];
+      const on = Math.floor(t * 4) % 2 === 0, touch = isTouch();
+      for (const id of ids) {
+        const left = id === 'slide', x0 = left ? 0 : VW / 2, cx = x0 + VW / 4;
+        if (on) { ctx.globalAlpha = 0.12; R(x0, 0, VW / 2, H, '#ffffff'); ctx.globalAlpha = 1; }
+        panel(cx - 38, 146, 76, 26, on ? '#ffe23d' : '#fff6e0');
+        text(left ? 'Slide' : 'Jump', cx, 151, '#1a0f2e', 2, 'center');
+        text(touch ? (left ? 'links tippen' : 'rechts tippen') : (left ? 'Pfeil runter' : 'Leertaste'), cx, 164, '#1a0f2e', 1, 'center');
+      }
+    }
   },
 };
 
@@ -4685,7 +4699,7 @@ const Cats = {
   draw() {
     drawBG(T * 15, T, H);
     R(-MX, 0, VW, H, 'rgba(26,15,46,0.35)');
-    rainbowText('Waehle deine Katze', W / 2, 8, 2, T);
+    rainbowText('Wähle deine Katze', W / 2, 8, 2, T);
     if (!CATS[save.cat] || !ownsCat(CATS[save.cat])) save.cat = 0;
     // 6 Katzen + die eigene Katze (oder die Karte "Neue Katze" für den Katzeneditor)
     const slots = CATS.length + (save.ownCats.length < MAX_OWN_CATS ? 1 : 0);
@@ -4721,7 +4735,7 @@ const Cats = {
         R(x + 7, y + 81, (w - 14) * f, 3, '#ffe23d');
         text(catPts(c.id) + '/' + hi, x + w / 2, y + 89, '#ffffff', 1, 'center');
       } else if (ab) ab.lines.forEach((ln, k) => text(ln, x + w / 2, y + 81 + k * 9, '#ffffff', 1, 'center'));
-      else if (Math.floor(T * 3) % 2 === 0) { text('Faehigkeit', x + w / 2, y + 81, '#ffe23d', 1, 'center'); text('waehlen!', x + w / 2, y + 90, '#ffe23d', 1, 'center'); }
+      else if (Math.floor(T * 3) % 2 === 0) { text('Fähigkeit', x + w / 2, y + 81, '#ffe23d', 1, 'center'); text('wählen!', x + w / 2, y + 90, '#ffe23d', 1, 'center'); }
       // Sterne: 1 = Kitten, 2 = Stubentiger, 3 = Bosscat
       if (own) RANKS.forEach((_, k) => img(k <= rk ? SPR.stern : SPR.sternLeer, x + w / 2 - 12 + k * 9, y + 105));
       if (own) {
@@ -4750,7 +4764,7 @@ const Cats = {
       img(SPR.fisch, 276, y); text('+' + m.reward, 322, y, '#5a4a7a', 1, 'right');
     });
     if (hs().score) text('Highscore ' + diffById(save.diff).name + ': ' + hs().score + '   Rekord ' + hs().meters + ' m', W / 2, 198, '#9b5cff', 1, 'center');
-    button(8, 210, 80, 24, 'Zurueck', () => go('title'), { color: 'blue' });
+    button(8, 210, 80, 24, 'Zurück', () => go('title'), { color: 'blue' });
     button(132, 210, 120, 24, 'Anziehen', () => go('store', 'cats'), { color: 'purple' });
     button(296, 210, 80, 24, 'Weiter', () => go('diff'), { color: 'green' });
   },
@@ -4806,7 +4820,7 @@ const Diff = {
       ui.push({ x: 100, y, w: 88, h: 20, fn });
     };
     testBox(141, save.god, 'Godmode', () => set('god', !save.god));
-    testBox(163, save.noPits, 'Ohne Abgruende', () => set('noPits', !save.noPits));
+    testBox(163, save.noPits, 'Ohne Abgründe', () => set('noPits', !save.noPits));
 
     // Spiel: Sprung (Double Jump = 1x in der Luft nachspringen, Triple Jump = 2x) und ohne Boden (nur Wolken)
     const tri = save.jumpMode === 'triple';
@@ -4821,10 +4835,10 @@ const Diff = {
     text(ngAlways ? 'immer' : ng ? 'AN' : 'AUS', 276, 170, ng ? '#1c6fd0' : '#5a4a7a', 1, 'right');
     if (!ngAlways) ui.push({ x: 194, y: 163, w: 88, h: 20, fn: () => set('noGround', !save.noGround) });
 
-    button(8, 210, 80, 24, 'Zurueck', () => go('cats'), { color: 'blue' });
+    button(8, 210, 80, 24, 'Zurück', () => go('cats'), { color: 'blue' });
     button(288, 141, 90, 42, 'Los!', () => { Play.enter(); scene = Play; }, { color: 'green' });
     // Zusammenfassung (ohne Boden gibt es eh keine Abgründe)
-    const extra = (tri ? ' / Triple Jump' : '') + (save.god ? ' / Godmode' : '') + (ng ? ' / ohne Boden' : save.noPits && !ngAlways ? ' / ohne Abgruende' : ''); // (Ebenen-Modus: hat eh keine Abgründe)
+    const extra = (tri ? ' / Triple Jump' : '') + (save.god ? ' / Godmode' : '') + (ng ? ' / ohne Boden' : save.noPits && !ngAlways ? ' / ohne Abgründe' : ''); // (Ebenen-Modus: hat eh keine Abgründe)
     text(diffById(save.diff).name + ' / ' + lvl.name + ' / ' + bc.name, W - 8, extra ? 213 : 218, '#ffffff', 1, 'right', '#1a0f2e');
     if (extra) text(extra.slice(3), W - 8, 223, '#ffe23d', 1, 'right', '#1a0f2e');
   },
@@ -4844,7 +4858,7 @@ const Diff = {
       { name: d.name, color: d.color, lines: d.desc.slice(0, 3), foot: ['Rekord ' + (hs().score || '-'), 'Fische x' + d.fish] },
       { name: lvl.name, color: 'blue', lines: ['Boden + Wolken', '3 Himmelsebenen', '3 Symbole =', 'Trampolin'] },
       { name: 'Triple Jump', color: 'pink', lines: ['In der Luft', '2x nochmal', 'springen'] },
-      { name: 'Boden immer', color: 'green', lines: ['Runtergefallen?', 'Der Fallschirm', 'bringt dich', 'zurueck'] },
+      { name: 'Boden immer', color: 'green', lines: ['Runtergefallen?', 'Der Fallschirm', 'bringt dich', 'zurück'] },
     ];
     cards.forEach((c, i) => {
       const x = 6 + i * 94, y = 25, w = 90, h = 76;
@@ -4863,11 +4877,11 @@ const Diff = {
 
     // Hinweis für die Tester
     panel(6, 141, 276, 42, '#fff6e0', '#1a0f2e');
-    text('Testversion ' + VERSION + ' - danke fuers Testen!', 144, 146, '#ff4fa3', 1, 'center');
+    text('Testversion ' + VERSION + ' - danke fürs Testen!', 144, 146, '#ff4fa3', 1, 'center');
     text('Fehler gefunden? Zu schwer oder zu leicht? Ideen?', 144, 155, '#1a0f2e', 1, 'center');
     button(84, 164, 120, 16, 'Feedback geben', openFeedback, { color: 'yellow', sc: 1 });
 
-    button(8, 210, 80, 24, 'Zurueck', () => go('cats'), { color: 'blue' });
+    button(8, 210, 80, 24, 'Zurück', () => go('cats'), { color: 'blue' });
     button(288, 141, 90, 42, 'Los!', () => { Play.enter(); scene = Play; }, { color: 'green' });
     text(d.name + ' / ' + lvl.name + ' / ' + bc.name, W - 8, 213, '#ffffff', 1, 'right', '#1a0f2e');
     text('Triple Jump', W - 8, 223, '#ffe23d', 1, 'right', '#1a0f2e');
@@ -4887,9 +4901,9 @@ const Store = {
     fishBadge(W - 68, 3);
 
     // Tabs
-    [['hut', 'Huete'], ['outfit', 'Outfits'], ['katze', 'Katzen']].forEach(([id, lbl], k) =>
+    [['hut', 'Hüte'], ['outfit', 'Outfits'], ['katze', 'Katzen']].forEach(([id, lbl], k) =>
       button(136 + k * 81, 24, 78, 18, lbl, () => { this.tab = id; this.sel = null; }, { color: this.tab === id ? 'pink' : 'purple', sc: 1 }));
-    button(136, 212, 80, 22, 'Zurueck', () => go(this.back), { color: 'blue' });
+    button(136, 212, 80, 22, 'Zurück', () => go(this.back), { color: 'blue' });
     if (this.tab === 'katze') { this.drawCats(); return; }
 
     const sel = ITEMS.find(o => o.id === this.sel);
@@ -4912,7 +4926,7 @@ const Store = {
       const on = canDress && dr[key] === sel.id;
       text(sel.name, 68, 140, '#1a0f2e', 2, 'center');
       if (owned) {
-        text(on ? 'Angezogen' : 'Gehoert dir', 68, 156, '#1f7f2a', 1, 'center');
+        text(on ? 'Angezogen' : 'Gehört dir', 68, 156, '#1f7f2a', 1, 'center');
         if (!canDress) button(14, 174, 108, 26, 'Ab Stubentiger', null, { disabled: true, sc: 1 });
         else button(14, 174, 108, 26, on ? 'Ausziehen' : 'Anziehen', () => {
           dr[key] = on ? null : sel.id; persist(); Sound.click();
@@ -4960,8 +4974,8 @@ const Store = {
       text(sel.name, 68, 120, '#1a0f2e', 1, 'center');
       if (own) text(RANKS[catRank(sel.id)].name, 68, 129, '#9b5cff', 1, 'center');
       if (own) {
-        text(save.cat === idx ? 'Ausgewaehlt' : 'Gehoert dir', 68, 156, '#1f7f2a', 1, 'center');
-        button(14, 174, 108, 26, 'Auswaehlen', () => { save.cat = idx; persist(); Sound.click(); }, { color: 'green', disabled: save.cat === idx });
+        text(save.cat === idx ? 'Ausgewählt' : 'Gehört dir', 68, 156, '#1f7f2a', 1, 'center');
+        button(14, 174, 108, 26, 'Auswählen', () => { save.cat = idx; persist(); Sound.click(); }, { color: 'green', disabled: save.cat === idx });
       } else if (done) {
         const can = save.fish >= sel.unlock.price;
         text('Preis: ' + sel.unlock.price + ' Fische', 68, 156, '#1a0f2e', 1, 'center');
@@ -4987,7 +5001,7 @@ const Store = {
       drawCat(x + 4, y + 14, 'c', idx, null, null, T);
       ctx.globalAlpha = 1;
       text(c.name, x + 30, y + 8, '#1a0f2e', 1);
-      if (own) text('Gehoert dir', x + 30, y + 19, '#1f7f2a', 1);
+      if (own) text('Gehört dir', x + 30, y + 19, '#1f7f2a', 1);
       else if (done) { img(SPR.fisch, x + 29, y + 18); text(c.unlock.price + '  kaufbar!', x + 44, y + 19, '#ff4fa3', 1); }
       else {
         const got = catLetters(c);
@@ -5058,7 +5072,7 @@ const Result = {
     // Rang der Katze: neu erreicht, oder Fortschritt bis zum nächsten
     const rk = catRank(r.catId), short = r.cat.split('-')[0];
     if (r.rankUp) rainbowText(short + ' ist jetzt ' + RANKS[r.rankUp].name + '!', W / 2, 123, 1.5, T);
-    else if (r.god) text('Godmode zaehlt nicht fuer den Rang', W / 2, 125, '#9a95b0', 1, 'center');
+    else if (r.god) text('Godmode zählt nicht für den Rang', W / 2, 125, '#9a95b0', 1, 'center');
     else {
       text(short + ': ' + RANKS[rk].name, 92, 125, '#9b5cff', 1);
       if (rk < RANK_ABILITY) {
@@ -5067,22 +5081,22 @@ const Result = {
         text(catPts(r.catId) + '/' + hi, 292, 125, '#5a4a7a', 1, 'right');
       } else {
         const ab = abilityOf(r.catId);
-        text(ab ? ab.lines.join(' ') : 'Faehigkeit waehlen!', 292, 125, ab ? '#5a4a7a' : '#ff4fa3', 1, 'right');
+        text(ab ? ab.lines.join(' ') : 'Fähigkeit wählen!', 292, 125, ab ? '#5a4a7a' : '#ff4fa3', 1, 'right');
       }
     }
 
     img(SPR.fisch, 118, 137);
-    text('+' + r.earned + ' fuer den Store' + (r.d.fish !== 1 ? '  (x' + r.d.fish + ')' : ''), 130, 136, '#1a0f2e', 1);
+    text('+' + r.earned + ' für den Store' + (r.d.fish !== 1 ? '  (x' + r.d.fish + ')' : ''), 130, 136, '#1a0f2e', 1);
     let y = 146;
-    if (r.rankUp === RANK_DRESS) { text('Jetzt darf ' + short + ' Huete und Outfits tragen!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
-    if (r.rankUp === RANK_ABILITY) { text('Jetzt darf ' + short + ' eine Faehigkeit waehlen!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
+    if (r.rankUp === RANK_DRESS) { text('Jetzt darf ' + short + ' Hüte und Outfits tragen!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
+    if (r.rankUp === RANK_ABILITY) { text('Jetzt darf ' + short + ' eine Fähigkeit wählen!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
     if (r.missionsDone.length) { text(r.missionsDone.length + ' Mission' + (r.missionsDone.length > 1 ? 'en' : '') + ' geschafft! +' + r.missionFish + ' (schon gutgeschrieben)', W / 2, y, '#1f7f2a', 1, 'center'); y += 9; }
     if (r.gift) { const it = ITEMS.find(o => o.id === r.gift); text('Neu gefunden: ' + it.name + '!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
     if (r.unlocked) { text(r.unlocked + ' kann jetzt im Shop gekauft werden!', W / 2, y, '#1f7f2a', 1, 'center'); y += 9; }
 
     button(80, 176, 72, 24, 'Nochmal', () => { Play.enter(); scene = Play; }, { color: 'pink' });
     // Bosscat ohne Fähigkeit: gleich aussuchen lassen
-    if (rk >= RANK_ABILITY && !abilityOf(r.catId) && !r.god) button(156, 176, 72, 24, 'Faehigkeit', () => go('ability', r.catIdx), { color: 'yellow', sc: 1.5 });
+    if (rk >= RANK_ABILITY && !abilityOf(r.catId) && !r.god) button(156, 176, 72, 24, 'Fähigkeit', () => go('ability', r.catIdx), { color: 'yellow', sc: 1.5 });
     else button(156, 176, 72, 24, 'Katzen', () => go('cats'), { color: 'green' });
     button(232, 176, 72, 24, 'Store', () => go('store', 'title'), { color: 'purple' });
   },
@@ -5113,7 +5127,7 @@ const AbilityPick = {
     R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     const c = CATS[this.i] || CATS[0], cur = save.catAbility[c.id];
     rainbowText(c.name.split('-')[0] + ' ist Bosscat!', W / 2, 4, 2, T);
-    text('Waehle eine Faehigkeit (du kannst sie spaeter wieder aendern):', W / 2, 20, '#ffffff', 1, 'center', '#1a0f2e');
+    text('Wähle eine Fähigkeit (du kannst sie später wieder ändern):', W / 2, 20, '#ffffff', 1, 'center', '#1a0f2e');
     // die Katze, so wie sie im Spiel aussieht
     panel(W / 2 - 50, 30, 100, 52, '#fff6e0');
     R(W / 2 - 44, 74, 88, 2, '#d8c590');
@@ -5124,10 +5138,10 @@ const AbilityPick = {
       this.icon(a.id, x + w / 2, y + 20);
       a.lines.forEach((ln, j) => text(ln, x + w / 2, y + 40 + j * 9, '#1a0f2e', 1, 'center'));
       a.info.forEach((ln, j) => text(ln, x + w / 2, y + 64 + j * 9, '#5a4a7a', 1, 'center'));
-      if (sel) text('Gewaehlt', x + w / 2, y + 96, '#ff4fa3', 1, 'center');
+      if (sel) text('Gewählt', x + w / 2, y + 96, '#ff4fa3', 1, 'center');
       ui.push({ x, y, w, h, fn: () => { save.catAbility[c.id] = a.id; persist(); Sound.buy(); } });
     });
-    button(296, 210, 80, 24, cur ? 'Fertig' : 'Spaeter', () => go('cats'), { color: cur ? 'green' : 'blue' });
+    button(296, 210, 80, 24, cur ? 'Fertig' : 'Später', () => go('cats'), { color: cur ? 'green' : 'blue' });
   },
 };
 
@@ -5171,7 +5185,7 @@ const Stats = {
       text(c.name.split('-')[0], x + 26, y + 2, '#1a0f2e', 1);
       text(cs ? cs.best + ' m (' + cs.runs + 'x)' : '-', x + 26, y + 10, '#5a4a7a', 1);
     });
-    button(8, 212, 80, 22, 'Zurueck', () => go('title'), { color: 'blue' });
+    button(8, 212, 80, 22, 'Zurück', () => go('title'), { color: 'blue' });
   },
 };
 
@@ -5279,7 +5293,7 @@ const Editor = {
     if (this.step === 0) this.drawPaint(fr);
     else if (this.step === 1) this.drawEyes(fr);
     else this.drawName(fr);
-    button(8, 210, 80, 24, 'Zurueck', () => { if (this.step) this.goStep(this.step - 1); else go(this.back); }, { color: 'blue' });
+    button(8, 210, 80, 24, 'Zurück', () => { if (this.step) this.goStep(this.step - 1); else go(this.back); }, { color: 'blue' });
     button(296, 210, 80, 24, this.step < 2 ? 'Weiter' : 'Fertig!', () => this.next(), { color: 'green', disabled: !this.canNext() });
   },
   // große Katze auf einem Podest (links)
@@ -5317,10 +5331,10 @@ const Editor = {
     // Werkzeuge
     [['pinsel', 'Pinsel'], ['dick', 'Dick'], ['eimer', 'Eimer']].forEach(([id, lbl], k) =>
       button(218 + k * 54, 141, 52, 17, lbl, () => { this.tool = id; }, { color: this.tool === id ? 'pink' : 'purple', sc: 1 }));
-    button(218, 161, 79, 17, 'Rueckgaengig', () => { if (this.undo.length) this.cells = this.undo.pop().split(''); }, { color: 'blue', sc: 1, disabled: !this.undo.length });
+    button(218, 161, 79, 17, 'Rückgängig', () => { if (this.undo.length) this.cells = this.undo.pop().split(''); }, { color: 'blue', sc: 1, disabled: !this.undo.length });
     button(299, 161, 79, 17, 'Alles weiss', () => { this.undo.push(this.cells.join('')); this.cells = OWN_BLANK.split(''); }, { color: 'blue', sc: 1 });
     text('Male mit Finger oder Maus auf die Katze', 218 + 80, 182, '#ffffff', 1, 'center', '#1a0f2e');
-    text(this.tool === 'eimer' ? 'Eimer: ganze Flaeche anmalen' : 'Ziehen = Striche', 109, 194, '#ffffff', 1, 'center', '#1a0f2e');
+    text(this.tool === 'eimer' ? 'Eimer: ganze Fläche anmalen' : 'Ziehen = Striche', 109, 194, '#ffffff', 1, 'center', '#1a0f2e');
   },
   drawEyes(fr) {
     this.stage(fr, 5, 'c');
@@ -5343,10 +5357,10 @@ const Editor = {
     ED_KEYS.forEach((row, r) => row.split('').forEach((ch, k) =>
       button(218 + k * 23, 66 + r * 19, 21, 17, ch, () => this.type(ch), { color: 'purple', sc: 2, disabled: this.name.length >= ED_MAXLEN })));
     button(218 + 5 * 23, 66 + 3 * 19, 44, 17, 'Leer', () => this.type(' '), { color: 'purple', sc: 1, disabled: this.name.length >= ED_MAXLEN });
-    button(218, 145, 79, 18, 'Loeschen', () => { this.name = this.name.slice(0, -1); }, { color: 'blue', sc: 1 });
+    button(218, 145, 79, 18, 'Löschen', () => { this.name = this.name.slice(0, -1); }, { color: 'blue', sc: 1 });
     button(299, 145, 79, 18, 'Zufall', () => { this.name = ED_NAMES[Math.floor(Math.random() * ED_NAMES.length)]; }, { color: 'yellow', sc: 1 });
-    text('Hoechstens ' + ED_MAXLEN + ' Buchstaben', 298, 172, '#ffffff', 1, 'center', '#1a0f2e');
-    if (this.idx !== null) button(150, 210, 84, 24, this.delAsk ? 'Wirklich?' : 'Katze loeschen', () => {
+    text('Höchstens ' + ED_MAXLEN + ' Buchstaben', 298, 172, '#ffffff', 1, 'center', '#1a0f2e');
+    if (this.idx !== null) button(150, 210, 84, 24, this.delAsk ? 'Wirklich?' : 'Katze löschen', () => {
       if (this.delAsk) this.remove(); else this.delAsk = true;
     }, { color: this.delAsk ? 'yellow' : 'pink', sc: 1 });
   },
@@ -5502,6 +5516,52 @@ function frame(now) {
   inp.pressed = {};
   requestAnimationFrame(frame);
 }
+
+// HANDY HOCHKANT (index.html zeigt #rotate nur hochkant am Handy): Tommy, die schwarze Katze aus
+// dem App-Icon, sagt in einer Sprechblase, dass man das Handy quer halten soll. Wird einmal beim
+// Start auf den Spiel-Bildschirm gemalt (vor dem ersten Bild) und als Bild in #rotate kopiert;
+// dahinter der Himmel wie im App-Icon (eine schwarze Katze sieht man auf Dunkelblau schlecht).
+const ROTATE_W = 136, ROTATE_H = 140;
+function buildRotateHint() {
+  const el = document.getElementById('rotate');
+  if (!el) return null;
+  const ink = '#1a0f2e', paper = '#fff6e0';
+  ctx.save();
+  ctx.setTransform(PX, 0, 0, PX, 0, 0); ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, ROTATE_W, ROTATE_H);
+  // Sprechblase, der Zipfel zeigt nach unten links zu Tommys Kopf
+  const bx = 34, by = 2, bw = 100, bh = 68;
+  panel(bx, by, bw, bh, paper, ink);
+  for (let i = 0; i < 12; i++) {
+    const y = by + bh - 1 + i, l = Math.round(bx + 20 - i * 0.7), r = Math.round(bx + 34 - i * 2);
+    if (r - l < 2) { R(l - 1, y, 2, 1, ink); break; }
+    R(l - 1, y, r - l + 2, 1, ink); R(l, y, r - l, 1, paper);
+  }
+  const mx = bx + bw / 2;
+  text('Bitte das', mx, by + 8, ink, 2, 'center');
+  text('Handy quer', mx, by + 22, ink, 2, 'center');
+  text('halten!', mx, by + 36, '#ff4fa3', 2, 'center');
+  // kleines Bild: Handy hochkant -> Pfeil -> Handy quer
+  const py = by + 52;
+  R(mx - 22, py, 8, 13, ink); R(mx - 21, py + 1, 6, 10, '#7acefd'); R(mx - 19, py + 11, 2, 1, '#7acefd');
+  R(mx - 9, py + 6, 9, 1, ink); R(mx - 2, py + 4, 1, 5, ink); R(mx - 1, py + 5, 1, 3, ink); R(mx, py + 6, 1, 1, ink);
+  R(mx + 5, py + 2, 15, 9, ink); R(mx + 6, py + 3, 11, 7, '#7acefd'); R(mx + 18, py + 6, 1, 1, '#7acefd');
+  // Tommy (3x so groß) auf einer kleinen Wolke
+  const cy = ROTATE_H - 11, puffs = [[4, 3, 6], [15, 0, 8], [29, -1, 9], [45, -1, 9], [59, 0, 8], [71, 3, 6], [22, 4, 7], [52, 4, 7]];
+  ctx.fillStyle = '#d8e6ff'; for (const [ox, oy, r] of puffs) disc(ox + 2, cy + oy + 2, r);
+  ctx.fillStyle = '#ffffff'; for (const [ox, oy, r] of puffs) disc(ox + 2, cy + oy, r);
+  drawCatScaled(4, cy - 6 - 12 * 3, 3, 'c', 1, null, null, 0);
+  const c = document.createElement('canvas');
+  c.width = ROTATE_W * PX; c.height = ROTATE_H * PX;
+  c.getContext('2d').drawImage(cvs, 0, 0, c.width, c.height, 0, 0, c.width, c.height);
+  ctx.restore();
+  c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Bitte das Handy quer halten');
+  c.style.cssText = 'display:block;width:min(84vw,440px);height:auto;image-rendering:pixelated;image-rendering:crisp-edges';
+  el.replaceChildren(c);
+  el.style.background = 'linear-gradient(#2a6fd6, #58b0f6 55%, #8cdaff)';
+  return c;
+}
+try { buildRotateHint(); } catch (err) { console.error(err); } // (sonst bleibt der Text aus index.html)
 requestAnimationFrame(frame);
 
 // Für Tests/Debugging in der Browser-Konsole
