@@ -741,7 +741,7 @@ const DIFFS = [
 const diffById = id => DIFFS.find(d => d.id === id) || DIFFS[1];
 // VERSION: steht im Titelbild, damit Tester sagen können, welche Version sie haben.
 // Vor jedem Hochladen der Testversion erhöhen!
-const VERSION = '0.4';
+const VERSION = '0.5';
 // TESTVERSION (tools/tester-build.ps1 baut sie in den Ordner Tester-Version; zum Ausprobieren
 // auch index.html?tester): diese Einstellungen sind fest, vor dem Start wählt man nur das Biom,
 // Godmode gibt es nicht. Eigener Speicherstand (TESTER_SAVE_KEY)
@@ -2911,10 +2911,16 @@ function release(id) { inp.held[id] = false; }
 
 // Steuerung ohne Knöpfe: irgendwo links tippen = Sliden, rechts = Springen (2x = Doppelsprung).
 // Darum gibt es unten keine Knopfleiste mehr: die Spielwelt rutscht um VDY nach unten und füllt
-// den ganzen Bildschirm - oben sieht man dafür VDY Pixel mehr. Pause oben rechts am Rand.
+// den ganzen Bildschirm - oben sieht man dafür VDY Pixel mehr. Pause und Menü oben rechts am Rand.
 const VDY = H - PLAY_H;
 const isTouch = () => matchMedia('(pointer: coarse)').matches;
 const pauseBtn = () => ({ x: VW - 18 - SAFE_R, y: 3, w: 15, h: 14 });
+const menuBtn = () => ({ x: VW - 54 - SAFE_R, y: 3, w: 33, h: 14 }); // (fragt erst nach, siehe askMenu)
+// Treffer etwas großzügiger als das Bild (bis zum oberen Rand), damit man die kleinen Knöpfe gut erwischt
+const hitBtn = (x, y, b) => x >= b.x - 1 && x < b.x + b.w + 1 && y >= 0 && y < b.y + b.h + 3;
+// Am Start jeder Runde kurz durchsichtig zeigen, wo man tippt: links = SLIDE, rechts = JUMP
+// (während "Bereit? - Los!" und danach noch kurz, in den letzten START_HINT.fade Sekunden blasst es aus)
+const START_HINT = { time: 3.6, fade: 0.6 };
 
 // Überschrift beim Verlieren, je nach Ursache
 const loseTitle = by => by === 'abgrund' ? 'Abgestürzt!' : (by === 'viki' || by === 'hund') ? 'Erwischt!' : 'Autsch!';
@@ -2979,16 +2985,21 @@ const Play = {
     // Je länger die Kette läuft, desto höher der Multiplikator.
     this.combo = { left: 0, time: 0, mult: 1, pop: 0 };
     this.state = 'ready'; this.st = 0; this.t = 0;
-    this.shake = 0; this.flash = 0; this.paused = false; this.popup = null; this.multPop = null;
+    this.shake = 0; this.flash = 0; this.paused = false; this.menuAsk = false; this.popup = null; this.multPop = null;
     inp.held = {};
     Sound.music(null);
   },
 
   setPause(v) {
-    if (this.state !== 'run' && this.state !== 'ready') return;
-    this.paused = v; inp.held = {};
+    if (this.state !== 'run' && this.state !== 'ready' && this.state !== 'cave') return;
+    this.paused = v; this.menuAsk = false; inp.held = {};
     if (v) Sound.music(null);
-    else if (this.state === 'run') Sound.music(this.p.starT > 0 ? 'star' : 'normal');
+    else if (this.state === 'run' || this.state === 'cave') Sound.music(this.p.starT > 0 ? 'star' : 'normal');
+  },
+  // Menü-Knopf im Spiel: erst nachfragen (ein Tipper beim Springen soll nicht den Lauf beenden)
+  askMenu() {
+    this.setPause(true);
+    if (this.paused) this.menuAsk = true;
   },
 
   hitbox() {
@@ -4440,6 +4451,7 @@ const Play = {
     if (this.flash > 0) R(0, 0, W, H, 'rgba(255,255,255,0.7)');
     this.drawHUD();
     this.drawBottom();
+    this.drawStartHint();
 
     if (this.state === 'ready') {
       if (this.st < 1) text('Bereit?', W / 2, 70, '#ffffff', 4, 'center', '#1a0f2e');
@@ -4467,6 +4479,14 @@ const Play = {
 
     if (this.paused) {
       R(-MX, 0, VW, H, 'rgba(26,15,46,0.7)');
+      if (this.menuAsk) return shifted(OX, () => { // Menü-Knopf oben rechts: nachfragen
+        panel(97, 64, 190, 96, '#fff6e0');
+        text('Zurück zum Menü?', BASE_W / 2, 76, '#1a0f2e', 2, 'center');
+        text('Dieser Lauf ist dann vorbei,', BASE_W / 2, 95, '#5a4a7a', 1, 'center');
+        text('seine Fische zählen nicht.', BASE_W / 2, 104, '#5a4a7a', 1, 'center');
+        button(109, 124, 80, 24, 'Weiter', () => this.setPause(false), { color: 'green' });
+        button(195, 124, 80, 24, 'Menü', () => go('title'), { color: 'pink' });
+      });
       shifted(OX, () => {
         panel(112, 44, 160, 136, '#fff6e0');
         text('Pause', BASE_W / 2, 56, '#1a0f2e', 3, 'center');
@@ -4601,9 +4621,34 @@ const Play = {
     if (p.magT > 0) effectBar((x, y) => drawMagnet(x, y, this.t, true), 'Magnet', p.magT, MAGNET_TIME, x => Math.floor((x + this.t * 30) / 8) % 2 ? '#ff3b4a' : '#9fdcff');
     });
 
-    const pb = pauseBtn();
+    const pb = pauseBtn(), mb = menuBtn();
     panel(pb.x, pb.y, pb.w, pb.h, '#3a2a5a');
     R(pb.x + 5, 7, 2, 6, '#ffffff'); R(pb.x + 9, 7, 2, 6, '#ffffff');
+    button(mb.x, mb.y, mb.w, mb.h, 'Menü', null, { color: 'purple' }); // (Tippen: siehe pointerdown)
+  },
+
+  // Start-Hinweis: links SLIDE, rechts JUMP (nicht im Tutorial, das erklärt es selbst)
+  drawStartHint() {
+    if (this.tut || this.paused || (this.state !== 'ready' && this.state !== 'run')) return;
+    const a = Math.min(1, this.t / 0.2, (START_HINT.time - this.t) / START_HINT.fade);
+    if (a <= 0) return;
+    const touch = isTouch(), half = VW / 2;
+    ctx.globalAlpha = a;
+    R(0, 0, half, H, 'rgba(110,190,255,0.16)');  // links bläulich
+    R(half, 0, half, H, 'rgba(255,79,163,0.13)'); // rechts rosa
+    for (let y = 24; y < H; y += 8) R(half - 1, y, 2, 4, 'rgba(255,255,255,0.55)'); // gestrichelte Mitte
+    for (const left of [true, false]) {
+      const cx = Math.round(left ? half / 2 : half + half / 2), y0 = 118, col = left ? '#3ea8ff' : '#ff4fa3';
+      ctx.globalAlpha = a * 0.85; // (Schild leicht durchsichtig)
+      panel(cx - 42, y0, 84, 44, '#fff6e0', col);
+      ctx.globalAlpha = a;
+      // Pfeil: nach unten (Slide) / nach oben (Jump)
+      for (let i = 0; i < 5; i++) R(cx - i, left ? y0 + 14 - i : y0 + 5 + i, i * 2 + 1, 1, col);
+      R(cx - 1, left ? y0 + 5 : y0 + 10, 3, 5, col);
+      text(left ? 'Slide' : 'Jump', cx, y0 + 19, '#1a0f2e', 2, 'center');
+      text(touch ? (left ? 'links tippen' : 'rechts tippen') : (left ? 'Pfeil runter' : 'Leertaste'), cx, y0 + 33, '#1a0f2e', 1, 'center');
+    }
+    ctx.globalAlpha = 1;
   },
 
   // Anzeige unten in der Mitte (statt der Knopfleiste): Slide-Balken und Combo
@@ -5044,6 +5089,7 @@ const Result = {
     const catIdx = Math.max(0, CATS.findIndex(c => c.id === r.catId));
     persist();
     this.r = Object.assign({}, r, { points, earned, score, newHigh, newMeters, missionFish, d, rankUp, catIdx });
+    this.t0 = T;
     Sound.music(null);
     if (newHigh || rankUp) Sound.win();
   },
@@ -5094,11 +5140,14 @@ const Result = {
     if (r.gift) { const it = ITEMS.find(o => o.id === r.gift); text('Neu gefunden: ' + it.name + '!', W / 2, y, '#ff4fa3', 1, 'center'); y += 9; }
     if (r.unlocked) { text(r.unlocked + ' kann jetzt im Shop gekauft werden!', W / 2, y, '#1f7f2a', 1, 'center'); y += 9; }
 
-    button(80, 176, 72, 24, 'Nochmal', () => { Play.enter(); scene = Play; }, { color: 'pink' });
+    // links Menü, rechts Nochmal (da tippt der Daumen sowieso zum Springen). Die ersten 0,5 s
+    // zählen Tipper noch nicht: wer gerade noch springen wollte, startet nicht aus Versehen neu
+    const live = fn => T - this.t0 > 0.5 ? fn : null;
+    button(80, 176, 72, 24, 'Menü', live(() => go('title')), { color: 'purple' });
     // Bosscat ohne Fähigkeit: gleich aussuchen lassen
-    if (rk >= RANK_ABILITY && !abilityOf(r.catId) && !r.god) button(156, 176, 72, 24, 'Fähigkeit', () => go('ability', r.catIdx), { color: 'yellow', sc: 1.5 });
-    else button(156, 176, 72, 24, 'Katzen', () => go('cats'), { color: 'green' });
-    button(232, 176, 72, 24, 'Store', () => go('store', 'title'), { color: 'purple' });
+    if (rk >= RANK_ABILITY && !abilityOf(r.catId) && !r.god) button(156, 176, 72, 24, 'Fähigkeit', live(() => go('ability', r.catIdx)), { color: 'yellow', sc: 1.5 });
+    else button(156, 176, 72, 24, 'Katzen', live(() => go('cats')), { color: 'green' });
+    button(232, 176, 72, 24, 'Nochmal', live(() => { Play.enter(); scene = Play; }), { color: 'pink' });
   },
 };
 
@@ -5418,7 +5467,8 @@ cvs.addEventListener('pointerdown', e => {
   const { x, y } = toLocal(e);
   mouse.x = x; mouse.y = y;
   if (scene === Play && !Play.paused && (Play.state === 'run' || Play.state === 'ready' || Play.state === 'cave')) {
-    if (inBox(x, y, pauseBtn())) { Play.setPause(true); return; }
+    if (hitBtn(x, y, pauseBtn())) { Play.setPause(true); return; }
+    if (hitBtn(x, y, menuBtn())) { Sound.click(); Play.askMenu(); return; }
     if (Play.state !== 'ready') {
       // irgendwo LINKS tippen = sliden, irgendwo RECHTS = springen (auch auf die Knöpfe unten)
       const id = x < VW / 2 ? 'slide' : 'jump';
@@ -5574,6 +5624,8 @@ window.JRK = {
   // sichtbare Breite erzwingen (Tests: breiter Handy-Bildschirm), 0 = wieder automatisch
   view(vw, safe) { window.JRK_VIEW = vw || 0; window.JRK_SAFE = safe || null; fit(); return { VW, OX, W, SAFE_L, SAFE_R }; },
   ui: () => ui,
+  scene: () => Object.keys(SCENES).find(k => SCENES[k] === scene),
+  inp, // (Bots: Eingabe direkt setzen, um Spielzüge in einer Kopie durchzurechnen)
   // nur rechnen, nicht zeichnen (für schnelle automatische Tests)
   sim(dt) { T += dt; scene.update && scene.update(dt); inp.pressed = {}; },
   key(code, down) { (down ? onKeyDown : onKeyUp)({ code, key: '', repeat: false, preventDefault() {} }); },
