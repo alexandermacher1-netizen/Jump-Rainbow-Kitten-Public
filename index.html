@@ -650,6 +650,23 @@ const PARA = { open: 70, vy: 62, fwd: 1.6, mid: 1, back: 0.35, far: 230, k: 1.6 
 // Sekunden dist Pixel weit hinauf auf die nächste Himmelsebene (hump = wie hoch der Bogen
 // ausholt; fish Fische liegen auf dem Weg). Verpasst (reach Pixel vorbei): es bleiben nur miss Symbole.
 const TRAMP = { ahead: 250, w: 34, reach: 40, miss: 2, catch: 50, fly: 1.4, dist: 300, hump: 150, fish: 9 };
+// AUFSTIEG (Ebenen-Modus): auch auf der Regenbogenebene gibt es Trampolin-Symbole. Mit DROPS
+// Symbolen steht dort ein Trampolin, das ganz hinauf führt (rise Pixel über die Wolken, auf dem Weg
+// Regenbogenfische). Oben wählt man ein POWER-UP (gilt bis zum Ende des Laufs) und läuft als
+// nächstes LEVEL wieder auf der Wiese los. Jedes Level: speed schneller (höchstens maxSpeed) und fish
+// mehr Fische (Anteil, höchstens maxFish mal so viele). lock = so lange (s) kann man im Menü noch
+// nichts antippen, clear = so weit
+// (Pixel) vor der Katze sind nach der Landung keine Tiere
+const ASCEND = { rise: 260, speed: 0.08, maxSpeed: 1.4, fish: 0.3, maxFish: 2.5, lock: 0.9, clear: 260 };
+// Die POWER-UPS zum Aussuchen (dasselbe nochmal = stärker, höchstens max Mal):
+// slide = Slide-Turbo hält je Stufe drain länger (x Grundwert) und ein Slide dauert tap s länger,
+// combo = Multiplikator-Kette hält je Stufe add Sekunden länger,
+// power = Skibbidiboop und Magnet kommen je Stufe more mal so oft (zusätzlich)
+const POWERUPS = [
+  { id: 'slide', name: 'Länger sliden', lines: ['Der Slide-Turbo', 'hält länger'],     max: 3, drain: 0.5, tap: 0.15 },
+  { id: 'combo', name: 'Multiplikator', lines: ['Die Combo hält', '1 Sekunde länger'], max: 3, add: 1 },
+  { id: 'power', name: 'Power-ups',     lines: ['Skibbidiboop und', 'Magnet öfter'],   max: 3, more: 0.5 },
+];
 // FISCH-BOGEN: über Tieren, Steinen und Abgründen hängen Fische genau auf der Bahn eines vollen
 // Sprungs (JUMP gehalten) - so viele, wie mit Abstand draufpassen, höchstens n. Bei Hühnern liegt
 // eine Reihe auf Rutschhöhe davor und dahinter. Alle eines Bogens erwischt: bonus Punkte (mal
@@ -741,7 +758,7 @@ const DIFFS = [
 const diffById = id => DIFFS.find(d => d.id === id) || DIFFS[1];
 // VERSION: steht im Titelbild, damit Tester sagen können, welche Version sie haben.
 // Vor jedem Hochladen der Testversion erhöhen!
-const VERSION = '0.5';
+const VERSION = '0.6';
 // TESTVERSION (tools/tester-build.ps1 baut sie in den Ordner Tester-Version; zum Ausprobieren
 // auch index.html?tester): diese Einstellungen sind fest, vor dem Start wählt man nur das Biom,
 // Godmode gibt es nicht. Eigener Speicherstand (TESTER_SAVE_KEY)
@@ -895,7 +912,7 @@ const TUTORIAL = [
   // ab hier zum Ausprobieren: der Ebenen-Modus (siehe TUTORIAL_EBENEN)
   { at: 5000, text: ['Im EBENEN-MODUS (vor dem Start wählbar) geht es hoch', 'hinaus! Sammle 3 TRAMPOLIN-SYMBOLE: drüberlaufen!'] },
   { at: 5310, tramp: true, text: ['3 Symbole = TRAMPOLIN! Lauf einfach hinein,', 'dann fliegst du hinauf auf die WOLKENEBENE!'] },
-  { on: 'oben', text: ['Oben gibt es 3 EBENEN: Wolken, hohe Wolken und ganz', 'oben die REGENBOGENEBENE. Je 3 Symbole = Trampolin!'] },
+  { on: 'oben', text: ['Oben gibt es 3 EBENEN: Wolken, hohe Wolken und ganz', 'oben die REGENBOGENEBENE. Je 3 Symbole = Trampolin!', 'Von ganz oben geht es ins nächste LEVEL - mit POWER-UP!'] },
   { on: 'para', text: ['Runtergefallen? Der FALLSCHIRM bringt dich wieder', 'auf den Boden.  JUMP = vor,  SLIDE = zurück'] },
   { on: 'unten', wait: 'any', end: true, text: ['Super, du kannst jetzt alles! Mit Punkten wird', 'deine Katze STUBENTIGER und dann BOSSCAT!', 'Ab ins Endlos-Spiel!  (weiter: JUMP)'] },
 ];
@@ -2397,6 +2414,8 @@ function extendWorld(w, upto) {
 
   const wolken = isSkyLevel(w.level), ebenen = w.level === 'ebenen';
   const allUp = w.noGround; // ohne Boden: Buchstaben, Power-ups, Herzen, Geschenke nur auf Wolken
+  // Ebenen-Modus nach einem Aufstieg (siehe ASCEND): fm = mehr Fische, pm = Power-ups öfter
+  const fm = w.fishMul || 1, pm = w.powerMul || 1;
   // Eine Wolke (oder ein Regenbogen) bei x in Höhe y mit Fischstäbchen und Vögeln.
   // layer = Ebene im Wolkenhimmel (0 unten .. 2 oben), sonst -1 (Ebenen-Modus: die Himmelsebene,
   // siehe SKY_LEVELS). Gibt die Breite zurück.
@@ -2415,9 +2434,11 @@ function extendWorld(w, upto) {
     w.clouds.push(c);
     // weniger Fische: 1-2 pro Wolke, manche Wolken ganz ohne.
     // Wolkenhimmel/Himmelsleiter: es gibt viel mehr Wolken -> öfter leer, meist nur 1 Fisch
-    const n = layer >= 0
-      ? (rnd() < (ebenen ? EBENEN_FISH.skyEmpty : 0.55) ? 0 : cw > 90 && rnd() < 0.5 ? 2 : 1)
+    let n = layer >= 0
+      ? (rnd() < (ebenen ? EBENEN_FISH.skyEmpty / fm : 0.55) ? 0 : cw > 90 && rnd() < 0.5 ? 2 : 1)
       : (rnd() < 0.25 ? 0 : Math.max(1, Math.min(2, Math.floor(cw / 45)))), arc = rnd() < 0.3;
+    // höheres Level (Aufstieg): mehr Fische, soweit sie auf die Wolke passen
+    for (let extra = fm - 1; extra > 0 && n < Math.floor((cw - 12) / 18) + 1; extra--) if (rnd() < extra) n++;
     const step = 18;
     const fx0 = x + Math.floor((cw - (n - 1) * step) / 2);
     for (let i = 0; i < n; i++) {
@@ -2485,7 +2506,7 @@ function extendWorld(w, upto) {
         a.x = Math.round(c.x + c.w * (0.66 + rnd() * 0.12) - a.w / 2); a.ledge = c;
         w.animals.push(a); c.att.push(a);
       }
-      if (rnd() < LEDGE.fish) {
+      if (rnd() < LEDGE.fish * fm) {
         const n = lw > 110 ? 2 : 1, mid = c.att.length ? 0.3 : 0.5; // (mit Tier: Fische vorne)
         for (let i = 0; i < n; i++) {
           const f = { x: c.x + Math.round(c.w * mid + (i - (n - 1) / 2) * 16), y: c.y - 8, gold: false, blue: rnd() < 0.15 };
@@ -2530,7 +2551,7 @@ function extendWorld(w, upto) {
   // Belohnungsfisch über Tieren/Abgründen/Steinen: blau (3) oder Regenbogen (5); special=false -> gelber Fisch
   const gfish = (x, g, special = true) => {
     if (wolken && !ebenen) return;
-    if (ebenen && rnd() >= EBENEN_FISH.ground) return; // Ebenen-Modus: unten viel weniger (Punkte gibt's oben)
+    if (ebenen && rnd() >= EBENEN_FISH.ground * fm) return; // Ebenen-Modus: unten viel weniger (Punkte gibt's oben)
     const gold = special && !ebenen && rnd() < 0.4; // (Ebenen-Modus: Regenbogenfische nur oben)
     w.fish.push(onGround({ x, gold, blue: special && !gold, ground: true }, g));
   };
@@ -2539,12 +2560,12 @@ function extendWorld(w, upto) {
   // zum Drunterrutschen. arc zählt mit, ob man alle erwischt (siehe takeFish)
   const fishArc = (xc, D, slide = false, a = null) => {
     if (wolken && !ebenen) return;
-    if (ebenen && rnd() >= EBENEN_FISH.ground * FISH_ARC.ebenen) return;
+    if (ebenen && rnd() >= EBENEN_FISH.ground * FISH_ARC.ebenen * fm) return;
     const arc = { n: 0, got: 0 }, gap = SPR.fischGross.lw + 1;
     // unter dem Huhn ist kein Platz für einen Fisch: die Rutsch-Reihe liegt direkt davor und dahinter
     // (wer rutscht, kriegt alle - wer drüberspringt, verpasst die zwei in der Mitte)
     const plan = slide ? [-1.5 * gap - a.w / 2 - 2, -0.5 * gap - a.w / 2 - 2, 0.5 * gap + a.w / 2 + 2, 1.5 * gap + a.w / 2 + 2].map(dx => ({ dx, g: 4 }))
-      : arcPlan(w.jump || CAT_BASE.jump, w.float, D.speed, FISH_ARC.n);
+      : arcPlan(w.jump || CAT_BASE.jump, w.float, D.speed * (w.speedMul || 1), FISH_ARC.n);
     const mid = Math.floor(plan.length / 2);
     plan.forEach((q, i) => {
       const gold = !slide && !ebenen && i === mid && rnd() < 0.4;
@@ -2623,14 +2644,14 @@ function extendWorld(w, upto) {
     let px = Math.round(w.nextNip);
     if (powerNear(px)) px += 300;
     if (!((rnd() < 0.35 || up) && onCloud(px, 'minze'))) { w.items.push(onGround({ type: 'minze', x: px, taken: false }, 10)); groundSpots.push(px); }
-    w.nextNip = px + NIP_EVERY[0] + rnd() * (NIP_EVERY[1] - NIP_EVERY[0]);
+    w.nextNip = px + (NIP_EVERY[0] + rnd() * (NIP_EVERY[1] - NIP_EVERY[0])) / pm;
   }
   // Magnet: zieht 10 Sekunden lang Fische an, meist unten, manchmal auf einer Wolke
   while (w.nextMag < upto) {
     let px = Math.round(w.nextMag);
     if (powerNear(px)) px += 300;
     if (!((rnd() < 0.35 || up) && onCloud(px, 'magnet'))) { w.items.push(onGround({ type: 'magnet', x: px, taken: false }, 10)); groundSpots.push(px); }
-    w.nextMag = px + MAGNET_EVERY[0] + rnd() * (MAGNET_EVERY[1] - MAGNET_EVERY[0]);
+    w.nextMag = px + (MAGNET_EVERY[0] + rnd() * (MAGNET_EVERY[1] - MAGNET_EVERY[0])) / pm;
   }
   // Herzen (+1 Leben): an etwas schwierigen Stellen, hoch über einer Wolke oder hoch am Boden
   while (w.nextHeart < upto) {
@@ -2655,8 +2676,8 @@ function extendWorld(w, upto) {
   }
   // EBENEN-MODUS: Trampolin-Symbol zum Einsammeln (DROPS Stück = Trampolin; intern 'regenbogen').
   // Am Boden meist auf einer Gras-Plattform in der Nähe (je Plattform nur eins), sonst so hoch über
-  // dem Boden, dass man springen muss. Auf den unteren beiden Himmelsebenen auf einer Wolke (je
-  // Wolke nur eins), auf der obersten gibt es keine mehr.
+  // dem Boden, dass man springen muss. Oben auf einer Wolke (je Wolke nur eins) - auch auf der
+  // obersten: dort führt das Trampolin zum Aufstieg ins nächste Level (nicht im Tutorial)
   while (ebenen && w.nextDrop < upto) {
     const px = Math.round(w.nextDrop);
     if (w.floor === 0) {
@@ -2666,7 +2687,7 @@ function extendWorld(w, upto) {
         const it = { type: 'regenbogen', x: Math.round(c.x + c.w * (c.att.some(a => a.ledge) ? 0.32 : 0.5)), y: c.y - 12, taken: false };
         c.drop = true; w.items.push(it); c.att.push(it);
       } else w.items.push(onGround({ type: 'regenbogen', x: px, taken: false }, 36));
-    } else if (w.floor < SKY_LEVELS.length) {
+    } else if (w.floor < SKY_LEVELS.length || !w.tut) {
       const cs = w.clouds.filter(c => onFloor(w, c) && !c.drop && c.x + c.w - 10 > px - 120 && c.x + 10 < px + 120);
       if (cs.length) {
         const c = cs[Math.floor(rnd() * cs.length)], ix = Math.round(c.x + c.w / 2);
@@ -2977,6 +2998,10 @@ const Play = {
     this.lastHitM = 0; this.magFlying = 0;
     this.tramp = null; this.flight = null; this.trampFade = null; // Ebenen-Modus: wartendes Trampolin / Flug hinauf / verblasst
     this.drops = 0; this.dropLost = 0; this.paraHint = 0; // gesammelte Trampolin-Symbole / gerade eins verloren (blinkt) / Fallschirm-Hinweis
+    // Aufstieg (Ebenen-Modus): Level dieses Laufs und gewählte Power-ups (Stufe je Power-up), Menü zum
+    // Aussuchen (pick), weißes Ausblenden nach der Landung auf der Wiese (ascFade)
+    this.asc = { lvl: 1, pu: Object.fromEntries(POWERUPS.map(u => [u.id, 0])), combo0: C.combo };
+    this.pick = null; this.ascFade = 0; this.levelT = 0; this.speedMul = 1; // (levelT: "Level N" blinkt)
     this.bflies = []; // Schmetterlinge, die mitfliegen (jeder fängt einen Treffer ab)
     this.fishStep = 0; Sound.layer = 1; // Fisch-Tonleiter: Ton für den nächsten Fisch / Musik-Stimmen
     this.voidY = GROUND - 52; // ohne Boden: wo unten das Dunkel beginnt
@@ -2991,6 +3016,7 @@ const Play = {
   },
 
   setPause(v) {
+    if (this.pick) return; // (Power-up-Menü: erst aussuchen)
     if (this.state !== 'run' && this.state !== 'ready' && this.state !== 'cave') return;
     this.paused = v; this.menuAsk = false; inp.held = {};
     if (v) Sound.music(null);
@@ -2998,6 +3024,7 @@ const Play = {
   },
   // Menü-Knopf im Spiel: erst nachfragen (ein Tipper beim Springen soll nicht den Lauf beenden)
   askMenu() {
+    if (this.pick) return;
     this.setPause(true);
     if (this.paused) this.menuAsk = true;
   },
@@ -3016,7 +3043,7 @@ const Play = {
         p.slideArm = p.slideBar >= 1;
         if (p.slideArm) { Sound.spring(); this.popup = this.popup || { text: 'Slide-Turbo!', t: 0.8 }; }
       }
-      p.slideBar = Math.max(0, p.slideBar - dt / SLIDE_BAR.drain);
+      p.slideBar = Math.max(0, p.slideBar - dt / (SLIDE_BAR.drain * (1 + this.puVal('slide', 'drain'))));
       if (p.slideArm && p.slideBar > 0) p.slideBoostT = Math.max(p.slideBoostT, SLIDE_BAR.linger);
     } else {
       p.slideArm = false;
@@ -3035,7 +3062,10 @@ const Play = {
   update(dt) {
     if (this.paused) return;
     const p = this.p, L = difficultyFor(p.x, this.D); // Schwierigkeit an der aktuellen Stelle
+    L.speed *= this.speedMul; // (höheres Level nach einem Aufstieg: alles schneller, auch Viki)
     this.t += dt; this.st += dt; this.infoT -= dt; this.letterT -= dt;
+    if (this.ascFade > 0) this.ascFade -= dt;
+    if (this.levelT > 0) this.levelT -= dt;
     // Welt vor der Katze weiterbauen, hinter ihr aufräumen.
     // Wolkenhimmel: höchste erreichte Wolkenschicht. Ebenen-Modus: ob die Katze am Boden oder auf
     // welcher Himmelsebene sie ist (w.floor), ändert sich nur mit dem Trampolin (rauf) und dem
@@ -3182,7 +3212,7 @@ const Play = {
     if (!Hd.jump && !p.superJ && p.jt > 0.1 && p.vy < -110 && !p.para) p.vy = -110;
 
     // --- Sliden (in der Luft: schnell runter) ---
-    if (I.slide && !busy) { if (p.onGround) p.slideT = 0.45; else p.vy = Math.max(p.vy, 280); }
+    if (I.slide && !busy) { if (p.onGround) p.slideT = 0.45 + this.puVal('slide', 'tap'); else p.vy = Math.max(p.vy, 280); }
 
     // --- Laufen ---
     const prevFeet = p.y, fallVy = p.vy;
@@ -3210,7 +3240,7 @@ const Play = {
     this.updateSlideBar(dt);
     if (this.tramp) this.checkTramp(); // Ebenen-Modus: ins Trampolin gelaufen?
     // (oben wartet das Trampolin, bis eine passende Wolke kommt)
-    else if (this.lv.level === 'ebenen' && this.drops >= DROPS && !this.flight && !p.para && this.lv.floor < SKY_LEVELS.length) this.makeTramp();
+    else if (this.lv.level === 'ebenen' && this.drops >= DROPS && !this.flight && !p.para && (this.lv.floor < SKY_LEVELS.length || !this.tut)) this.makeTramp();
     // Ebenen-Modus: unter die Wolken gefallen = Fallschirm auf, ganz zurück zum Boden
     const fl = this.lv.floor;
     if (this.lv.level === 'ebenen' && fl >= 1 && !this.flight && p.y > SKY_LEVELS[fl - 1].y + PARA.open) this.openPara();
@@ -3686,9 +3716,9 @@ const Play = {
 
   // -------------------------------------------------------------------
   // EBENEN-MODUS: Trampolin-Symbol eingesammelt. Sind es DROPS, steht vor der Katze ein Trampolin
-  // (ist es schon da oder ist die Katze schon ganz oben: Bonus)
+  // (ist es schon da: Bonus). Auf der obersten Ebene führt das Trampolin zum Aufstieg (nicht im Tutorial)
   takeDrop(it, L) {
-    if (this.tramp || this.flight || this.drops >= DROPS || this.lv.floor >= SKY_LEVELS.length) {
+    if (this.tramp || this.flight || this.drops >= DROPS || (this.lv.floor >= SKY_LEVELS.length && this.tut)) {
       this.run.bonus += 5; Sound.fish();
       this.parts.push({ x: it.x - 4, y: it.y - 8, vx: 0, vy: -25, g: 0, life: 0.7, txt: '+5', c: '#ffffff' });
       return;
@@ -3703,7 +3733,7 @@ const Play = {
   // hinauf auf die nächste Himmelsebene (auf die unterste Stufe; dort wartet eine Landewolke); auf dem
   // Weg hängen Fische. Verpasst: es bleiben TRAMP.miss Symbole. false = noch keine Wolke dafür da
   makeTramp() {
-    const p = this.p, w = this.lv, from = w.floor, to = SKY_LEVELS[from], cx = p.x + 10.5;
+    const p = this.p, w = this.lv, from = w.floor, asc = from >= SKY_LEVELS.length, cx = p.x + 10.5;
     let x, y0, host = null;
     if (from === 0) { x = Math.round(cx + TRAMP.ahead); y0 = groundAt(w, x); }
     else {
@@ -3717,7 +3747,9 @@ const Play = {
       }
       x = Math.round(host.x + host.w / 2); y0 = host.y;
     }
-    const tr = { x, y0, x1: x + TRAMP.dist, y1: to.y, t: 0, sq: 0, used: false, fish: [], host, to: from + 1 };
+    // (von der obersten Ebene: AUFSTIEG - hoch hinaus über die Wolken, dort wird ein Power-up gewählt)
+    const to = asc ? { y: y0 - ASCEND.rise, blue: 0 } : SKY_LEVELS[from];
+    const tr = { x, y0, x1: x + TRAMP.dist, y1: to.y, t: 0, sq: 0, used: false, fish: [], host, to: from + 1, ascend: asc };
     // Platz machen: am Boden keine Gras-Plattformen über dem Flug (auch keine neuen), keine Tiere und
     // Hecken am Trampolin; oben keine Vögel davor. Fische dort kommen weg, Sachen (Buchstaben,
     // Power-ups ...) auf die Flugbahn
@@ -3735,21 +3767,25 @@ const Play = {
       o.g = undefined; o.x = Math.round(q.x); o.y = Math.round(q.y - 6);
     }
     w.items.sort((a, b) => a.x - b.x);
-    // Landewolke oben (was dort liegt, kommt weg); die Wolkenreihe geht dahinter weiter (siehe launch)
-    this.clearClouds(from, tr.x1 - 60, tr.x1 + 210);
-    tr.land = { x: tr.x1 - 40, y: tr.y1, w: 170, rain: false, att: [], layer: from };
-    w.clouds.push(tr.land); w.clouds.sort((a, b) => a.x - b.x);
-    // Fische auf der Flugbahn (blaue wie auf der Ebene oben - Regenbogenfische gibt es erst dort), nicht dicht an den Sachen
+    // Landewolke oben (was dort liegt, kommt weg); die Wolkenreihe geht dahinter weiter (siehe launch).
+    // Beim Aufstieg gibt es keine: oben wartet das Power-up-Menü
+    if (!asc) {
+      this.clearClouds(from, tr.x1 - 60, tr.x1 + 210);
+      tr.land = { x: tr.x1 - 40, y: tr.y1, w: 170, rain: false, att: [], layer: from };
+      w.clouds.push(tr.land); w.clouds.sort((a, b) => a.x - b.x);
+    }
+    // Fische auf der Flugbahn (blaue wie auf der Ebene oben - Regenbogenfische gibt es erst dort;
+    // beim Aufstieg lauter Regenbogenfische), nicht dicht an den Sachen
     const busy = (fx, fy) => w.items.concat(w.gifts).some(o => !o.taken && Math.abs(o.x - fx) < 20 && Math.abs(o.y - fy) < 18);
     for (let i = 1; i <= TRAMP.fish; i++) {
       const q = this.trampPath(tr, x, i / (TRAMP.fish + 1));
       if (busy(q.x, q.y - 6)) continue;
-      const f = { x: Math.round(q.x), y: Math.round(q.y - 6), gold: false, tramp: true, blue: Math.random() < to.blue };
+      const f = { x: Math.round(q.x), y: Math.round(q.y - 6), gold: asc, tramp: true, blue: !asc && Math.random() < to.blue };
       tr.fish.push(f); w.fish.push(f);
     }
     w.fish.sort((a, b) => a.x - b.x);
     this.tramp = tr;
-    this.popup = { text: 'Trampolin!', t: 2 }; Sound.tramp();
+    this.popup = { text: asc ? 'Trampolin ins nächste Level!' : 'Trampolin!', t: 2 }; Sound.tramp();
     return true;
   },
   // Flugbahn vom Trampolin (Absprung bei xs) zur Landewolke, u = 0..1: gleichmäßig nach vorne, in
@@ -3771,15 +3807,18 @@ const Play = {
     tr.used = true; tr.sq = 1;
     this.flight = { tr, xs: p.x + 10.5, t: 0 };
     this.tramp = null; this.trampFade = { tr, t: 1.2 };
-    w.floor = tr.to; this.drops = 0; this.run.bridges++;
-    this.run.maxLayer = Math.max(this.run.maxLayer || 0, tr.to);
-    // die Wolkenreihe der neuen Ebene geht hinter der Landewolke los, dort kommt bald ein Symbol
-    const L = w.layers[0]; L.cx = tr.land.x + tr.land.w + 44; L.lv = 0;
-    w.nextDrop = tr.land.x + tr.land.w + 150;
-    if (w.tut) w.skyEnd = L.cx + TUTORIAL_EBENEN.sky; // Tutorial: oben nur eine kurze Wolkenreihe
+    this.drops = 0; this.run.bridges++;
+    if (!tr.ascend) { // (Aufstieg: die Ebene bleibt, bis oben ein Power-up gewählt ist)
+      w.floor = tr.to;
+      this.run.maxLayer = Math.max(this.run.maxLayer || 0, tr.to);
+      // die Wolkenreihe der neuen Ebene geht hinter der Landewolke los, dort kommt bald ein Symbol
+      const L = w.layers[0]; L.cx = tr.land.x + tr.land.w + 44; L.lv = 0;
+      w.nextDrop = tr.land.x + tr.land.w + 150;
+      if (w.tut) w.skyEnd = L.cx + TUTORIAL_EBENEN.sky; // Tutorial: oben nur eine kurze Wolkenreihe
+    } else w.nextDrop = Infinity; // (oben keine neuen Symbole mehr)
     Object.assign(p, { onGround: false, surf: 'air', cloud: null, rain: false, boostT: 0, slideT: 0, dj: 0, para: false });
     this.chasers = []; this.chaserT = Math.max(this.chaserT, TRAMP.fly + 2); // keine fremden Hunde im Flug
-    this.popup = { text: 'Huiii!', t: 1.4 }; Sound.boing(); Sound.tramp(); Sound.lift();
+    this.popup = { text: tr.ascend ? 'Ganz nach oben!' : 'Huiii!', t: 1.4 }; Sound.boing(); Sound.tramp(); Sound.lift();
     this.puff(p.x + 10, p.y - 2, 20, RAINBOW, 90, 0.6, 0);
   },
   // Trampolin weg (verpasst = es bleiben nur TRAMP.miss Symbole; msg = null: ohne Meldung)
@@ -3803,7 +3842,67 @@ const Play = {
     if (Math.random() < 0.9) this.parts.push({
       x: p.x + 4, y: p.y - 3 - Math.random() * 7, vx: -40, vy: 20, g: 0, life: 0.5, c: RAINBOW[(Math.random() * 6) | 0], s: 1
     });
-    if (u >= 1) this.endFlight();
+    if (u >= 1) { if (tr.ascend) this.openPick(); else this.endFlight(); }
+  },
+
+  // -------------------------------------------------------------------
+  // AUFSTIEG: ganz oben angekommen - Power-up aussuchen (das Spiel steht still), dann geht es als
+  // nächstes Level auf der Wiese weiter (siehe ASCEND, POWERUPS)
+  puVal(id, key) { const u = POWERUPS.find(o => o.id === id); return (this.asc ? this.asc.pu[id] : 0) * (u[key] || 0); },
+  puFree(i) { return this.asc.pu[POWERUPS[i].id] < POWERUPS[i].max; },
+  openPick() {
+    const free = POWERUPS.map((_, i) => i).filter(i => this.puFree(i));
+    if (!free.length) { // alles schon auf voller Stufe: nur ein Bonus
+      this.run.bonus += 100; this.asc.lvl++; this.backToMeadow('Level ' + this.asc.lvl + '! +100'); return;
+    }
+    this.pick = { t0: T, sel: free[0] };
+    this.paused = true; this.menuAsk = false; this.popup = null; inp.held = {};
+    Sound.music(null); Sound.win();
+  },
+  pickKey(code) {
+    const pk = this.pick, n = POWERUPS.length;
+    if (!pk || T - pk.t0 < ASCEND.lock) return;
+    const step = d => { for (let k = 1; k <= n; k++) { const i = (pk.sel + d * k + n * 3) % n; if (this.puFree(i)) { pk.sel = i; return; } } };
+    if (code === 'ArrowLeft' || code === 'KeyA') step(-1);
+    else if (code === 'ArrowRight' || code === 'KeyD') step(1);
+    else if (/^(Digit|Numpad)[1-9]$/.test(code)) this.choosePowerup(+code.slice(-1) - 1);
+    else if (code === 'Space' || code === 'Enter' || code === 'NumpadEnter') this.choosePowerup(pk.sel);
+  },
+  choosePowerup(i) {
+    if (!this.pick || !POWERUPS[i] || !this.puFree(i) || T - this.pick.t0 < ASCEND.lock) return;
+    const u = POWERUPS[i], a = this.asc;
+    a.pu[u.id]++; a.lvl++;
+    this.p.C.combo = a.combo0 + this.puVal('combo', 'add');
+    this.lv.powerMul = 1 + this.puVal('power', 'more');
+    this.pick = null; this.paused = false;
+    Sound.buy();
+    this.backToMeadow('Level ' + a.lvl + '!');
+  },
+  // zurück auf die Wiese: das nächste Level ist schneller und hat mehr Fische. Oben ist alles weg,
+  // vor der Katze ist kurz frei, Viki fängt weiter hinten wieder an
+  backToMeadow(msg) {
+    const p = this.p, w = this.lv, a = this.asc, x = p.x;
+    this.speedMul = Math.min(ASCEND.maxSpeed, 1 + ASCEND.speed * (a.lvl - 1));
+    w.speedMul = this.speedMul; w.fishMul = Math.min(ASCEND.maxFish, 1 + ASCEND.fish * (a.lvl - 1));
+    this.run.level = a.lvl;
+    w.floor = 0; this.flight = null; this.tramp = null; this.trampFade = null; this.drops = 0;
+    for (let li = 0; li < SKY_LEVELS.length; li++) this.clearClouds(li, -Infinity, Infinity);
+    w.animals = w.animals.filter(o => o.x + o.w < x - 40 || o.x > x + ASCEND.clear);
+    w.hedges = (w.hedges || []).filter(h => h.x + h.w < x - 40 || h.x > x + ASCEND.clear);
+    w.noLedge = null;
+    w.nextDrop = x + 300; // (bald das erste Trampolin-Symbol)
+    // schon geplante Power-ups kommen früher, wenn sie jetzt öfter kommen sollen
+    const pm = w.powerMul || 1;
+    if (pm > 1) { w.nextNip = Math.min(w.nextNip, x + NIP_EVERY[0] / pm); w.nextMag = Math.min(w.nextMag, x + MAGNET_EVERY[0] / pm); }
+    this.chasers = []; this.chaserT = Math.max(this.chaserT, 6);
+    Object.assign(p, { y: groundAt(w, x + 10.5), vy: 0, onGround: true, surf: 'ground', cloud: null, rain: false, para: false,
+      dj: 0, slideT: 0, stumble: 0, inv: 2.5, boostT: 0, slideBar: 1 });
+    Object.assign(this.dog, { x: x - 170, y: GROUND, fly: false, stun: 0 });
+    this.camY = 0; this.camRef = undefined;
+    this.ascFade = 1; this.infoT = 3; this.levelT = 3;
+    this.popup = { text: msg, t: 2.4 };
+    Sound.music(p.starT > 0 ? 'star' : 'normal'); Sound.star();
+    this.puff(p.x + 10, p.y - 6, 24, RAINBOW, 90, 0.7, 0);
   },
   endFlight() {
     const p = this.p, land = this.flight.tr.land;
@@ -4448,7 +4547,14 @@ const Play = {
   // Anzeigen über dem Spielfeld: HUD, Knöpfe, Texte, Tutorial, Pause (auch in der Höhle)
   drawOverlay() {
     const t = this.t;
+    if (this.pick) return this.drawPick(); // ganz oben: Power-up aussuchen
     if (this.flash > 0) R(0, 0, W, H, 'rgba(255,255,255,0.7)');
+    // Aufstieg: am Ende des Flugs ganz nach oben wird alles weiß, nach der Landung auf der Wiese
+    // blendet das Weiß wieder aus
+    const fl = this.flight;
+    let white = fl && fl.tr.ascend ? Math.min(1, Math.max(0, (fl.t / TRAMP.fly - 0.55) / 0.45)) : 0;
+    if (this.ascFade > 0) white = Math.max(white, Math.min(1, this.ascFade));
+    if (white > 0) R(0, 0, W, H, 'rgba(255,255,255,' + white.toFixed(3) + ')');
     this.drawHUD();
     this.drawBottom();
     this.drawStartHint();
@@ -4495,6 +4601,83 @@ const Play = {
         button(132, 144, 120, 24, 'Menü', () => go('title'), { color: 'pink' });
       });
     }
+  },
+
+  // POWER-UP-MENÜ (ganz oben, über den Wolken): drei Karten. Dasselbe nochmal = stärker (Stufen-
+  // Kästchen), ein anderes = beide gelten. Volle Karten sind grau. Die ersten ASCEND.lock Sekunden
+  // kommen die Karten herein und lassen sich noch nicht antippen (kein Versehen vom Springen)
+  drawPick() {
+    const pk = this.pick, a = this.asc, age = T - pk.t0, k = Math.min(1, age / 0.5), live = age >= ASCEND.lock;
+    const touch = isTouch(), fmt = n => String(Math.round(n * 10) / 10).replace('.', ',');
+    // Nachthimmel mit Sternen, unten die Wolkendecke
+    R(0, 0, VW, H, '#241446');
+    for (let i = 0; i < 70; i++) {
+      const sx = (i * 97 + 13) % VW, sy = (i * 53 + 7) % 205;
+      if ((Math.floor(T * 2) + i) % 7) R(sx, sy, i % 5 ? 0.5 : 1, i % 5 ? 0.5 : 1, '#ffffff');
+    }
+    ctx.globalAlpha = 0.45;
+    for (let x = -40; x < VW + 40; x += 52) drawDecoCloud(x + Math.round(Math.sin(T * 0.8 + x) * 3), 226, 66);
+    ctx.globalAlpha = 1;
+    // Werte jetzt -> danach (volle Stufe: nur der Wert)
+    const vals = {
+      slide: l => 'Turbo ' + fmt(SLIDE_BAR.drain * (1 + POWERUPS[0].drain * l)) + ' s',
+      combo: l => 'Combo ' + fmt(a.combo0 + POWERUPS[1].add * l) + ' s',
+      power: l => 'x' + fmt(1 + POWERUPS[2].more * l),
+    };
+    shifted(OX, () => {
+      rainbowText('Ganz oben!', BASE_W / 2, 5, 3, T);
+      text('Wähle ein Power-up für Level ' + (a.lvl + 1), BASE_W / 2, 27, '#ffffff', 1, 'center', '#1a0f2e');
+      const cw = 112, ch = 148, gap = 8, x0 = (BASE_W - 3 * cw - 2 * gap) / 2;
+      POWERUPS.forEach((u, i) => {
+        const lv = a.pu[u.id], max = lv >= u.max, sel = pk.sel === i && !max;
+        const x = x0 + i * (cw + gap), y = 40 + Math.round((1 - k) * (40 + i * 12)) - (sel && live ? 2 : 0), cx = x + cw / 2;
+        const mx = mouse.x - UIX, hov = live && !max && mx >= x && mx < x + cw && mouse.y >= y && mouse.y < y + ch;
+        ctx.globalAlpha = k;
+        if (sel) { // ausgewählt: goldener Rahmen, der leicht pulsiert
+          ctx.globalAlpha = k * (0.75 + 0.25 * Math.sin(T * 6));
+          panel(x - 3, y - 3, cw + 6, ch + 6, '#ffe23d', '#ffe23d');
+          ctx.globalAlpha = k;
+        }
+        panel(x, y, cw, ch, max ? '#cfc8dc' : hov ? '#fffdf2' : '#fff6e0');
+        if (max) ctx.globalAlpha = k * 0.55;
+        if (!touch) text(String(i + 1), x + 6, y + 5, '#9a8fc0', 1);
+        // Bild
+        const iy = y + 8;
+        if (u.id === 'slide') {
+          for (let s = 0; s < 3; s++) R(cx - 40 + ((T * 60 + s * 17) % 20), iy + 16 + s * 4, 8, 1, '#9fdcff'); // Tempo-Striche
+          drawCatScaled(cx - 20, iy + 12, 2, 's', save.cat, hatOf(save.cat), outfitOf(save.cat), T);
+          for (let s = 0; s < 64; s += 3) R(cx - 32 + s, iy + 34, Math.min(3, 64 - s), 3, RAINBOW[(Math.floor((s - T * 40) / 6) % 6 + 6) % 6]);
+        } else if (u.id === 'combo') {
+          rainbowText('x5', cx, iy + 6, 3, T);
+          const f = 1 - (T * 0.35) % 1;
+          R(cx - 34, iy + 28, 68, 7, '#3a2a5a');
+          R(cx - 33, iy + 29, 66 * f, 5, f < 0.33 && Math.floor(T * 8) % 2 ? '#ff3b4a' : RAINBOW[5]);
+        } else {
+          drawSkib(cx - 16, iy + 20, T);
+          text('+', cx, iy + 18, '#5a4a7a', 1, 'center');
+          drawMagnet(cx + 16, iy + 20, T);
+        }
+        // Name und Erklärung
+        const nsc = textW(u.name, 2) <= cw - 8 ? 2 : 1.5;
+        text(u.name, cx, y + 50, '#1a0f2e', nsc, 'center');
+        u.lines.forEach((ln, j) => text(ln, cx, y + 64 + j * 9, '#5a4a7a', 1, 'center'));
+        text(max ? vals[u.id](lv) : vals[u.id](lv) + ' -> ' + vals[u.id](lv + 1).replace(/^\D+ /, ''), cx, y + 87, '#b81e66', 1, 'center');
+        // Stufen: gold = schon gewählt, die blinkende kommt jetzt dazu
+        const px0 = cx - (u.max * 12 + (u.max - 1) * 4) / 2;
+        for (let j = 0; j < u.max; j++) {
+          const bx = px0 + j * 16, on = j < lv, next = j === lv && !max && Math.floor(T * 4) % 2 === 0;
+          R(bx, y + 100, 12, 7, '#1a0f2e');
+          R(bx + 1, y + 101, 10, 5, on ? '#ffe23d' : next ? '#ff4fa3' : '#e4dcef');
+        }
+        text(max ? 'Volle Stufe' : lv ? 'Noch stärker!' : 'Neu!', cx, y + 111, max ? '#5a4a7a' : '#1f7f2a', 1, 'center');
+        button(x + 10, y + ch - 28, cw - 20, 20, max ? 'Voll' : 'Nehmen', null, { color: max ? 'grey' : sel ? 'pink' : 'blue' });
+        ctx.globalAlpha = 1;
+        if (live && !max) ui.push({ x, y, w: cw, h: ch, fn: () => this.choosePowerup(i) });
+      });
+      text('Im nächsten Level geht es schneller und es gibt mehr Fische!', BASE_W / 2, 196, '#ffe23d', 1, 'center', '#1a0f2e');
+      if (live) text(touch ? 'Tippe auf eine Karte' : 'Pfeile + Leertaste, 1 2 3 oder Mausklick', BASE_W / 2, 208, '#bba8e0', 1, 'center', '#1a0f2e');
+    });
+    if (k < 1) R(0, 0, VW, H, 'rgba(255,255,255,' + (1 - k).toFixed(3) + ')'); // (kommt aus dem Weiß)
   },
 
   // Rekord-Fahne: Stange mit wehender Regenbogen-Fahne da, wo der bisherige Rekord ist
@@ -4588,7 +4771,7 @@ const Play = {
 
     // Ebenen-Modus (oben links, unter der Anzeige): wo die Katze ist + die gesammelten Trampolin-Symbole
     // (alle DROPS = Trampolin). Gerade eins verloren: das Feld blinkt rot. Trampolin da: sie blinken.
-    // Auf der obersten Ebene gibt es keine mehr
+    // Auf der obersten Ebene führen sie ganz hinauf (Aufstieg; im Tutorial gibt es dort keine)
     let ey = 41;
     if (this.lv.level === 'ebenen') {
       const fl = this.lv.floor, ready = !!this.tramp, blinkOn = Math.floor(this.t * 8) % 2;
@@ -4596,13 +4779,28 @@ const Play = {
       R(2, 40, 86, 13, 'rgba(26,15,46,0.85)');
       const label = this.flight ? 'Flug' : p.para ? 'Fallschirm' : ready ? 'Trampolin!' : lvl ? lvl.name : 'Boden';
       text(label, 5, 44, ready && blinkOn ? '#ffe23d' : lvl ? lvl.col : '#8ce07a', 1);
-      if (!this.flight && fl < SKY_LEVELS.length || p.para) for (let i = 0; i < DROPS; i++) {
+      if (!this.flight && (fl < SKY_LEVELS.length || !this.tut) || p.para) for (let i = 0; i < DROPS; i++) {
         const fx = 59 + i * 11, got = i < this.drops || ready;
         if (this.dropLost > 0 && i === this.drops && blinkOn) { ctx.fillStyle = '#ff3b4a'; disc(fx, 46.5, 5.5); }
         if (ready && !blinkOn) { ctx.globalAlpha = 0.5; ctx.fillStyle = '#ffffff'; disc(fx, 46.5, 5.5); ctx.globalAlpha = 1; }
         drawTrampIcon(fx, 45, this.t, !got, false, 0.55);
       }
       ey = 55;
+      // nach dem ersten Aufstieg: Level und die gewählten Power-ups (mit ihrer Stufe)
+      if (this.asc.lvl > 1) {
+        R(2, 54, 86, 13, 'rgba(26,15,46,0.85)');
+        text('Level ' + this.asc.lvl, 5, 58, this.levelT > 0 && blinkOn ? '#ffffff' : '#ffe23d', 1);
+        let ix = 86;
+        for (let i = POWERUPS.length - 1; i >= 0; i--) {
+          const u = POWERUPS[i], n = this.asc.pu[u.id];
+          if (!n) continue;
+          text(n, ix, 58, '#ffffff', 1, 'right'); ix -= 4;
+          if (u.id === 'slide') { for (let s = 0; s < 3; s++) R(ix - 8, 57 + s * 2, 7, 2, RAINBOW[(s * 2 + Math.floor(this.t * 6)) % 6]); ix -= 13; }
+          else if (u.id === 'combo') { rainbowText('x', ix - 3, 57, 1, this.t); ix -= 9; }
+          else { drawSkib(ix - 7, 60.5, this.t, true); ix -= 17; }
+        }
+        ey = 69;
+      }
     }
     // Effekt-Balken: wie lange Skibbidiboop / Magnet noch wirken
     const effectBar = (drawIcon, label, left, total, colorAt) => {
@@ -5099,7 +5297,11 @@ const Result = {
     R(-MX, 0, VW, H, 'rgba(26,15,46,0.45)');
     panel(72, 8, 240, 200, '#fff6e0');
     text(loseTitle(r.loseBy), W / 2, 16, '#ff3b4a', 4, 'center', '#1a0f2e');
-    text(r.cat + ': ' + r.meters + ' m' + (r.maxLayer ? '  -  Ebene ' + r.maxLayer : '') + (r.bridges ? '  -  ' + r.bridges + 'x Trampolin' : '') + '  -  gestoppt von: ' + (CAUSES[r.loseBy] || '?'), W / 2, 42, '#5a4a7a', 1, 'center');
+    // (nach einem Aufstieg: das erreichte Level statt der Ebene; Trampoline nur, wenn Platz ist)
+    let info = r.cat + ': ' + r.meters + ' m' + (r.level > 1 ? '  -  Level ' + r.level : r.maxLayer ? '  -  Ebene ' + r.maxLayer : '');
+    const tail = '  -  gestoppt von: ' + (CAUSES[r.loseBy] || '?'), tr = r.bridges ? '  -  ' + r.bridges + 'x Trampolin' : '';
+    if (tr && textW(info + tr + tail) <= 234) info += tr;
+    text(info + tail, W / 2, 42, '#5a4a7a', 1, 'center');
 
     const row = (label, val, y, c = '#1a0f2e') => { text(label, 92, y, c, 1); text(val, 292, y, c, 1, 'right'); };
     const hitsTxt = Object.keys(r.hits).map(k => CAUSES[k] + ' ' + r.hits[k]).join(', ') || '-';
@@ -5514,6 +5716,7 @@ function menuAction() {
 function onKeyDown(e) {
   Sound.init();
   const code = e.code || (e.key === ' ' ? 'Space' : e.key);
+  if (scene === Play && Play.pick) { e.preventDefault(); if (!e.repeat) Play.pickKey(code); return; } // Power-up aussuchen
   if (code === 'KeyP' || code === 'Escape') {
     if (scene === Play) Play.setPause(!Play.paused);
     return;
